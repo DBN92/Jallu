@@ -65,6 +65,14 @@ describe('Servidor, arquivos e fotos (só leitura)', () => {
     expect(sizes.find((s) => s.folder === 'Documentos')).toMatchObject({ files: 2, totalBytes: 2058 });
   });
 
+  it('entende o nome do disco do ZimaOS e caminhos sem barra', () => {
+    expect(FilesService.resolvePath('ZimaOS-HD/Gallery')).toBe('/DATA/Gallery');
+    expect(FilesService.resolvePath('/ZimaOS-HD/Gallery/')).toBe('/DATA/Gallery');
+    expect(FilesService.resolvePath('Gallery')).toBe('/DATA/Gallery');
+    expect(FilesService.resolvePath('/DATA/Fotos')).toBe('/DATA/Fotos');
+    expect(FilesService.resolvePath('/media/HD externo')).toBe('/media/HD externo');
+  });
+
   it('saúde do servidor e serviços (systemctl só leitura)', async () => {
     const calls: string[][] = [];
     const s = new ServerInfoService(async (cmd, args) => {

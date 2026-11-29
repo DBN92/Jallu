@@ -92,12 +92,38 @@ export class FilesService {
     }
   }
 
+  /**
+   * Caminho como a pessoa vê no ZimaOS → caminho no servidor: “ZimaOS-HD/Gallery” (nome do disco no app
+   * Arquivos) vira /DATA/Gallery; sem barra no começo, tenta dentro de /DATA.
+   */
+  static resolvePath(input: string): string {
+    let p = input.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    p = p.replace(/^\/?zimaos[-_ ]?hd(?=\/|$)/i, '/DATA');
+    if (!p.startsWith('/')) p = `/DATA/${p}`;
+    return p.replace(/\/{2,}/g, '/') || '/';
+  }
+
+  /** Subpastas de uma pasta (para escolher navegando nos Ajustes): só em /DATA, /media e /mnt */
+  async browse(path: string): Promise<{ path: string; parent: string | null; dirs: string[] }> {
+    const p = FilesService.resolvePath(path || '/DATA');
+    if (!/^\/(DATA|media|mnt)(\/|$)/.test(p) || p.split('/').some((s) => s === '..')) throw new Error('Só dá para escolher pastas dentro de /DATA, /media ou /mnt.');
+    let entries;
+    try {
+      entries = await readdir(p, { withFileTypes: true });
+    } catch {
+      throw new Error(`Pasta não encontrada: ${p}`);
+    }
+    const dirs = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && !['lost+found', '@eaDir', '#recycle'].includes(e.name)).map((e) => e.name).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const parent = /^\/(DATA|media|mnt)$/.test(p) ? null : p.slice(0, p.lastIndexOf('/')) || null;
+    return { path: p, parent, dirs };
+  }
+
   /** Confere e salva as pastas liberadas (só caminhos que existem e não são do sistema) */
   saveFolders(list: FolderConfig[]): FolderConfig[] {
     const clean: FolderConfig[] = [];
     for (const f of list) {
-      const p = f.path.trim().replace(/\/+$/, '') || '/';
-      if (!p.startsWith('/') || FORBIDDEN.test(p) || p.split('/').some((s) => s === '..' || s.startsWith('.'))) throw new Error(`Pasta não permitida: ${p}`);
+      const p = FilesService.resolvePath(f.path);
+      if (!p.startsWith('/') || FORBIDDEN.test(p) || p.split('/').some((s) => s === '..' || s.startsWith('.'))) throw new Error(`Pasta não permitida: ${p}. Use uma pasta de dados, como /DATA/Gallery.`);
       if (!existsSync(p) || !statSync(p).isDirectory()) throw new Error(`Pasta não encontrada no servidor: ${p}`);
       if (clean.some((c) => c.path === p)) continue;
       clean.push({ path: p, label: f.label.trim().slice(0, 40) || basename(p), photos: !!f.photos });

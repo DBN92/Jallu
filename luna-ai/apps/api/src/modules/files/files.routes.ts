@@ -25,5 +25,13 @@ export async function filesRoutes(app: FastifyInstance) {
     if (!img) throw notFound('Foto indisponível.');
     return reply.header('content-type', img.type).header('cache-control', 'private, max-age=86400').send(createReadStream(img.path));
   });
+  app.get('/api/files/browse', { preHandler: requireAdmin }, async (req) => {
+    const { path } = z.object({ path: z.string().max(300).default('/DATA') }).parse(req.query);
+    try {
+      return await files.browse(path);
+    } catch (e) {
+      throw new AppError(400, (e as Error).message, 'folder_invalid');
+    }
+  });
   app.get('/api/server/status', { preHandler: requireAuth }, async () => serverInfo.status());
 }

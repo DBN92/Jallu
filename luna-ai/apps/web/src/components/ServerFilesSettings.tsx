@@ -13,6 +13,16 @@ export function ServerFilesSettings({ isAdmin }: { isAdmin: boolean }) {
   const [draft, setDraft] = useState<Folder>({ path: '', label: '', photos: true });
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  // Escolher a pasta navegando (sem precisar saber o caminho)
+  const [nav, setNav] = useState<{ path: string; parent: string | null; dirs: string[] } | null>(null);
+  const browse = async (path: string) => {
+    setError(null);
+    try {
+      setNav(await api(`/api/files/browse?path=${encodeURIComponent(path)}`));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
   const load = () =>
     api<{ folders: Folder[]; photos: number }>('/api/files/folders').then(
       (r) => {
@@ -64,7 +74,46 @@ export function ServerFilesSettings({ isAdmin }: { isAdmin: boolean }) {
       {folders && <p className="text-xs text-white/45">{count ? `${count.toLocaleString('pt-BR')} fotos na busca.` : 'Nenhuma foto na busca ainda.'}</p>}
       {isAdmin && folders && (
         <div className="space-y-2 rounded-xl border border-sky-300/25 p-3">
-          <input className={input} value={draft.path} onChange={(e) => setDraft({ ...draft, path: e.target.value })} placeholder="Pasta no servidor (ex.: /DATA/Gallery)" autoCapitalize="none" />
+          <div className="flex gap-2">
+            <input className={input} value={draft.path} onChange={(e) => setDraft({ ...draft, path: e.target.value })} placeholder="Pasta (ex.: /DATA/Gallery)" autoCapitalize="none" />
+            <button className="shrink-0 rounded-xl border border-sky-300/40 px-3 text-xs text-sky-100" onClick={() => void browse(draft.path || '/DATA')}>
+              Escolher
+            </button>
+          </div>
+          {nav && (
+            <div className="rounded-xl border border-white/10 bg-black/20">
+              <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2 text-xs">
+                {nav.parent && (
+                  <button className="text-sky-300" onClick={() => void browse(nav.parent!)} aria-label="Voltar">
+                    ‹ voltar
+                  </button>
+                )}
+                <span className="min-w-0 flex-1 truncate text-white/70">{nav.path}</span>
+              </div>
+              <div className="max-h-56 overflow-y-auto">
+                {nav.dirs.map((d) => (
+                  <button key={d} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-white/85 active:bg-white/5" onClick={() => void browse(`${nav.path}/${d}`)}>
+                    📁 <span className="truncate">{d}</span>
+                  </button>
+                ))}
+                {!nav.dirs.length && <p className="px-3 py-2 text-xs text-white/45">Sem subpastas.</p>}
+              </div>
+              <div className="flex gap-2 border-t border-white/10 px-3 py-2">
+                <button
+                  className="rounded-full bg-sky-300 px-3 py-1.5 text-xs font-semibold text-black"
+                  onClick={() => {
+                    setDraft({ ...draft, path: nav.path, label: draft.label || nav.path.split('/').pop() || '' });
+                    setNav(null);
+                  }}
+                >
+                  Usar esta pasta
+                </button>
+                <button className="text-xs text-white/60" onClick={() => setNav(null)}>
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
           <input className={input} value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Nome (ex.: Fotos da família)" maxLength={40} />
           <label className="flex items-center gap-2 text-xs text-white/75">
             <input type="checkbox" checked={draft.photos} onChange={(e) => setDraft({ ...draft, photos: e.target.checked })} />
