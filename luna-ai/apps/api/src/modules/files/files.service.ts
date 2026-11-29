@@ -273,7 +273,12 @@ export class FilesService {
   }
 
   /** Fotos por período (e/ou texto no nome/pasta, ou perto de um ponto), mais novas primeiro */
-  findPhotos(opts: { from?: number; to?: number; query?: string; near?: { lat: number; lon: number; km: number }; limit?: number }) {
+  /** Todas as fotos do índice (para a leitura dos rostos) */
+  photoList(): PhotoEntry[] {
+    return [...this.photos.values()];
+  }
+
+  findPhotos(opts: { from?: number; to?: number; query?: string; near?: { lat: number; lon: number; km: number }; limit?: number; ids?: Set<string> }) {
     const words = normalize(opts.query ?? '')
       .split(/\s+/)
       .filter((w) => w.length > 1);
@@ -284,6 +289,7 @@ export class FilesService {
       return Math.sqrt(x * x + y * y) * 6371;
     };
     const list = [...this.photos.values()].filter((p) => {
+      if (opts.ids && !opts.ids.has(p.id)) return false;
       if (opts.from && p.taken < opts.from) return false;
       if (opts.to && p.taken > opts.to) return false;
       if (words.length && !words.every((w) => normalize(`${p.folder} ${p.path}`).includes(w))) return false;
