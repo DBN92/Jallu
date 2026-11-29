@@ -476,7 +476,7 @@ export class FacesService {
     const [x, y, w, h] = f.box;
     const cx = x + w / 2;
     const cy = y + h / 2;
-    const side = `min(iw,ih,1.7*max(iw*${w.toFixed(4)},ih*${h.toFixed(4)}))`;
+    const side = `min(min(iw,ih),1.7*max(iw*${w.toFixed(4)},ih*${h.toFixed(4)}))`;
     const vf = [
       ...orientation(f.o),
       `crop='${side}':'${side}':'max(0,min(iw-ow,iw*${cx.toFixed(4)}-ow/2))':'max(0,min(ih-oh,ih*${cy.toFixed(4)}-oh/2))'`,

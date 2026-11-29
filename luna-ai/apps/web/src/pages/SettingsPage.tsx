@@ -20,6 +20,7 @@ import { WidgetSettings } from '../components/WidgetSettings';
 import { NewsSettings } from '../components/NewsSettings';
 import { SystemsSettings } from '../components/SystemsSettings';
 import { ServerFilesSettings } from '../components/ServerFilesSettings';
+import { FacesSettings } from '../components/FacesSettings';
 import { ThemePicker } from '../components/ThemePicker';
 import { PhotoAlbumSettings } from '../components/PhotoAlbumSettings';
 import { PresenceSettings } from '../components/PresenceSettings';
@@ -496,6 +497,9 @@ export default function SettingsPage() {
         <ServerFilesSettings isAdmin={isAdmin} />
       </Section>
 
+      <Section title="Rostos">
+        <FacesSettings isAdmin={isAdmin} />
+      </Section>
       <Section title="Sistemas">
         <SystemsSettings isAdmin={isAdmin} />
       </Section>

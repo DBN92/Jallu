@@ -32,6 +32,8 @@ import { systemsRoutes } from './modules/systems/systems.routes';
 import { ServerInfoService } from './modules/server/server-info.service';
 import { FilesService } from './modules/files/files.service';
 import { filesRoutes } from './modules/files/files.routes';
+import { FacesService, type FacesDeps } from './modules/faces/faces.service';
+import { facesRoutes } from './modules/faces/faces.routes';
 import { MemoryService } from './modules/memory/memory.service';
 import { memoryRoutes } from './modules/memory/memory.routes';
 import { SettingsService } from './modules/settings/settings.service';
@@ -91,6 +93,8 @@ export interface AppDeps {
   /** fetch usado pelas integrações externas (substituível em testes) */
   fetch?: { ha?: FetchLike; ollama?: FetchLike; openai?: FetchLike; weather?: FetchLike; tuya?: FetchLike; news?: FetchLike; systems?: FetchLike };
   systemctlShow?: ShowFn;
+  /** Testes: motor de rostos falso, sem modelos nem ffmpeg */
+  faces?: FacesDeps & { ffmpeg?: () => string | null };
   /** Desativa a conexão WebSocket com o HA (testes) */
   disableHaWs?: boolean;
   /** Entrada do ffmpeg das câmeras diretas (testes usam uma fonte sintética no lugar do RTSP) */
@@ -172,7 +176,8 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   const systems = new SystemsService(dataDir, deps.fetch?.systems, deps.systemctlShow);
   const serverInfo = new ServerInfoService();
   const files = new FilesService(dataDir, () => directCameras.ffmpegPath());
-  tools.setServerTools({ info: serverInfo, files, systems });
+  const faces = new FacesService(dataDir, files, deps.faces?.ffmpeg ?? (() => directCameras.ffmpegPath()), env.TZ, deps.faces ?? {});
+  tools.setServerTools({ info: serverInfo, files, systems, faces });
   const webCameras = new WebCamerasService(dataDir);
   // Silencia a TV escolhida enquanto a Luna escuta (o microfone misturava a TV com o pedido)
   const tvDuck = new TvDuckService(ha, dataDir);
@@ -332,7 +337,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, systems, serverInfo, files, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;
@@ -418,6 +423,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(newsRoutes);
   await app.register(systemsRoutes);
   await app.register(filesRoutes);
+  await app.register(facesRoutes);
   await app.register(memoryRoutes);
   await app.register(settingsRoutes);
   await app.register(locationRoutes);
@@ -470,6 +476,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       app.services.litter.start();
       app.services.systems.start();
       app.services.files.start();
+      app.services.faces.start();
     }
     if (!deps.disableHaWs) app.services.haWs.start();
     // Gravações: espera o Home Assistant e o go2rtc subirem
@@ -500,6 +507,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     await app.services.directCameras.close();
     app.services.systems.stop();
     app.services.files.stop();
+    app.services.faces.stop();
     await db.$disconnect();
   });
 

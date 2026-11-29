@@ -10,6 +10,7 @@ import type { ToolDefinition } from './types';
 import type { ServerInfoService } from '../server/server-info.service';
 import type { FilesService } from '../files/files.service';
 import type { SystemsService } from '../systems/systems.service';
+import type { FacesService } from '../faces/faces.service';
 
 export interface ToolContext {
   userId: string;
@@ -30,6 +31,7 @@ export interface ServerTools {
   info: ServerInfoService;
   files: FilesService;
   systems: SystemsService;
+  faces?: FacesService;
 }
 
 const CATEGORY_ENUM = ['lighting', 'switches', 'outlets', 'sensors', 'climate', 'vacuum', 'other'];
@@ -151,14 +153,15 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'find_photos',
     description:
-      'Busca FOTOS do usuário por período (data em que a foto foi tirada), por lugar (cidade/bairro onde foi tirada, pelo GPS da foto) e/ou por palavra no nome da pasta. As fotos aparecem na tela para o usuário. Não reconhece pessoas nem objetos.',
+      'Busca FOTOS do usuário por pessoa (rostos que o usuário nomeou em Ajustes › Rostos), período (data em que a foto foi tirada), lugar (pelo GPS da foto) e/ou palavra no nome da pasta. Pode combinar tudo. As fotos aparecem na tela para o usuário. Não reconhece objetos.',
     parameters: {
       type: 'object',
       properties: {
         from: { type: 'string', description: 'Data inicial AAAA-MM-DD' },
         to: { type: 'string', description: 'Data final AAAA-MM-DD' },
         place: { type: 'string', description: 'Cidade ou lugar onde a foto foi tirada (ex.: Ubatuba)' },
-        query: { type: 'string', description: 'Palavra no nome da pasta/arquivo (ex.: natal, viagem)' },
+        query: { type: 'string', description: 'Palavra no nome da pasta/arquivo (ex.: natal, viagem). NÃO use para pessoas.' },
+        people: { type: 'array', items: { type: 'string' }, description: 'Pessoas que aparecem nas fotos, como o usuário falou (ex.: ["esposa"], ["Luiza", "esposa"]). Todas precisam estar na foto.' },
       },
     },
   },
@@ -403,15 +406,46 @@ export class ToolExecutor {
           near = { lat: g[0]!.latitude, lon: g[0]!.longitude, km: 25 };
           placeName = g[0]!.name;
         }
-        const r = this.server.files.findPhotos({ from: day(args.from), to: day(args.to, true), query: str(args.query), near, limit: 24 });
+        // Pessoas: pelos rostos que o usuário nomeou (a IA às vezes manda o nome em “query”)
+        const faces = this.server.faces;
+        let query = str(args.query);
+        let people = Array.isArray(args.people) ? args.people.map(str).filter(Boolean) : [];
+        if (!people.length && query && faces?.photosOf([query]).matched.length) {
+          people = [query];
+          query = '';
+        }
+        let ids: Set<string> | undefined;
+        let who: string[] = [];
+        if (people.length) {
+          const known = faces?.names() ?? [];
+          if (!faces || !known.length)
+            return { output: { ok: false, erro: 'Ainda não há ninguém com nome no reconhecimento de rostos. Diga ao usuário para ligar e dar nome às pessoas em Ajustes › Rostos (a leitura das fotos roda de madrugada).' } };
+          const m = faces.photosOf(people);
+          if (m.unknown.length)
+            return { output: { ok: false, erro: `Não conheço o rosto de: ${m.unknown.join(', ')}. Pessoas com nome em Ajustes › Rostos: ${known.join(', ')}. Se for uma delas com outro nome, pergunte; senão, diga para dar o nome em Ajustes › Rostos.` } };
+          ids = m.ids;
+          who = m.matched;
+        }
+        const r = this.server.files.findPhotos({ from: day(args.from), to: day(args.to, true), query, near, limit: 24, ids });
         const when = (p: { taken: number }) => new Date(p.taken).toISOString().slice(0, 10);
-        const desc = [str(args.from) && str(args.to) ? `de ${str(args.from)} a ${str(args.to)}` : '', placeName ? `em ${placeName}` : '', str(args.query) ? `“${str(args.query)}”` : ''].filter(Boolean).join(' ');
+        const desc = [who.length ? `de ${who.join(' e ')}` : '', str(args.from) && str(args.to) ? `de ${str(args.from)} a ${str(args.to)}` : '', placeName ? `em ${placeName}` : '', query ? `“${query}”` : ''].filter(Boolean).join(' ');
         return {
-          output: { ok: true, total: r.total, mostrando: r.photos.length, lugar: placeName, primeira: r.photos.at(-1) ? when(r.photos.at(-1)!) : null, ultima: r.photos[0] ? when(r.photos[0]) : null, aviso: r.total
+          output: {
+            ok: true,
+            total: r.total,
+            mostrando: r.photos.length,
+            pessoas: who,
+            lugar: placeName,
+            primeira: r.photos.at(-1) ? when(r.photos.at(-1)!) : null,
+            ultima: r.photos[0] ? when(r.photos[0]) : null,
+            aviso: r.total
               ? 'As fotos já aparecem na tela; não liste os nomes dos arquivos.'
-              : str(args.query)
-                ? `Nenhuma pasta ou arquivo tem "${str(args.query)}" no nome. A Luna NÃO reconhece pessoas nem rostos nas fotos: diga isso com clareza (não fale em "período") e sugira buscar por data ou lugar, ou guardar as fotos dessa pessoa numa pasta com o nome dela.`
-                : 'Nenhuma foto nesse filtro: diga isso e sugira outra data ou lugar.' },
+              : who.length
+                ? `Nenhuma foto ${desc}. Pode ser que a leitura dos rostos ainda não tenha chegado em todas as fotos (ela roda de madrugada).`
+                : query
+                  ? `Nenhuma pasta ou arquivo tem "${query}" no nome. Para pessoas, a Luna usa os rostos com nome em Ajustes › Rostos: sugira dar o nome lá. Não fale em "período" se o usuário não pediu data.`
+                  : 'Nenhuma foto nesse filtro: diga isso e sugira outra data ou lugar.',
+          },
           action: {
             tool: 'show_photos',
             ok: r.total > 0,
