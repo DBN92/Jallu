@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Bed, Film, LayoutGrid, Moon, Pause, Play, PowerOff, SendHorizontal, Sparkles, Sun, Video, X } from 'lucide-react';
-import type { CameraDto, DeviceDto, TvPanelDto, TvSceneIcon } from '@luna/shared/types';
+import { Bed, Film, LayoutGrid, Moon, Pause, Play, PowerOff, SendHorizontal, Server, Sparkles, Sun, Video, X } from 'lucide-react';
+import type { CameraDto, DeviceDto, SystemStatusDto, TvPanelDto, TvSceneIcon } from '@luna/shared/types';
 import { api, errorMessage } from '../services/api';
 import { useDevices } from '../stores/devices';
 import { useCameras } from '../stores/cameras';
@@ -88,6 +88,14 @@ export function PainelHome(p: ModernHomeProps) {
   const [toast, setToast] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [wxTab, setWxTab] = useState<'h' | 'd'>('h');
+  // Sistemas da casa (resumo): atualiza a cada minuto, só se houver algum cadastrado
+  const [systems, setSystems] = useState<SystemStatusDto[] | null>(null);
+  useEffect(() => {
+    const load = () => document.visibilityState === 'visible' && api<SystemStatusDto[]>('/api/systems').then(setSystems, () => undefined);
+    load();
+    const t = window.setInterval(load, 60_000);
+    return () => window.clearInterval(t);
+  }, []);
   const [dialId, setDialId] = useState<string | null>(readDial);
   const [catsAuto, setCatsAutoState] = useState(readCatsAuto);
   const setCatsAuto = (on: boolean) => {
@@ -439,6 +447,18 @@ export function PainelHome(p: ModernHomeProps) {
               <b>{home.length}</b>
             </p>
           )}
+          {systems && systems.length > 0 && (
+            <button className="pn-row" onClick={() => navigate('/sistemas')}>
+              <span>🖥 Sistemas</span>
+              {systems.some((x) => x.state === 'down') ? (
+                <b className="warn">⚠ {systems.filter((x) => x.state === 'down').map((x) => x.name).join(', ')} fora</b>
+              ) : (
+                <b>
+                  {systems.filter((x) => x.state === 'ok' || x.state === 'slow').length} de {systems.length} no ar
+                </b>
+              )}
+            </button>
+          )}
           {buy.length > 0 && (
             <button className="pn-row pn-row-shop" onClick={() => navigate('/listas')}>
               <span>🛒 Compras</span>
@@ -539,6 +559,10 @@ export function PainelHome(p: ModernHomeProps) {
                   {label}
                 </NavLink>
               ))}
+              <NavLink to="/sistemas">
+                <Server className="h-6 w-6" />
+                Sistemas
+              </NavLink>
             </div>
           </nav>
         </div>

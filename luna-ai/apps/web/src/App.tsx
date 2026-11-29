@@ -65,6 +65,7 @@ const RecordingsPage = lazy(() => import('./pages/RecordingsPage'));
 const VacuumPage = lazy(() => import('./pages/VacuumPage'));
 const LitterPage = lazy(() => import('./pages/LitterPage'));
 const WasherPage = lazy(() => import('./pages/WasherPage'));
+const SystemsPage = lazy(() => import('./pages/SystemsPage'));
 const House3DPage = lazy(() => import('./pages/House3DPage'));
 const TvApp = lazy(() => import('./tv/TvApp'));
 const TvPanel = lazy(() => import('./tv/TvPanel'));
@@ -245,6 +246,7 @@ export default function App() {
             <Route path="lava-e-seca/:id" element={<WasherPage />} />
             <Route path="cameras" element={<CamerasPage />} />
             <Route path="gravacoes" element={<RecordingsPage />} />
+            <Route path="sistemas" element={<SystemsPage />} />
             <Route path="clima" element={<WeatherPage />} />
             <Route path="memoria" element={<MemoryPage />} />
             <Route path="automacoes" element={<AutomationsPage />} />

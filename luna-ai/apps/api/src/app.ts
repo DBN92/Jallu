@@ -27,6 +27,8 @@ import { WeatherService } from './modules/weather/weather.service';
 import { weatherRoutes } from './modules/weather/weather.routes';
 import { NewsService } from './modules/news/news.service';
 import { newsRoutes } from './modules/news/news.routes';
+import { SystemsService, type ShowFn } from './modules/systems/systems.service';
+import { systemsRoutes } from './modules/systems/systems.routes';
 import { MemoryService } from './modules/memory/memory.service';
 import { memoryRoutes } from './modules/memory/memory.routes';
 import { SettingsService } from './modules/settings/settings.service';
@@ -84,7 +86,8 @@ export interface AppDeps {
   env: Env;
   db?: Db;
   /** fetch usado pelas integrações externas (substituível em testes) */
-  fetch?: { ha?: FetchLike; ollama?: FetchLike; openai?: FetchLike; weather?: FetchLike; tuya?: FetchLike; news?: FetchLike };
+  fetch?: { ha?: FetchLike; ollama?: FetchLike; openai?: FetchLike; weather?: FetchLike; tuya?: FetchLike; news?: FetchLike; systems?: FetchLike };
+  systemctlShow?: ShowFn;
   /** Desativa a conexão WebSocket com o HA (testes) */
   disableHaWs?: boolean;
   /** Entrada do ffmpeg das câmeras diretas (testes usam uma fonte sintética no lugar do RTSP) */
@@ -163,6 +166,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     (async (cameraId: string) => (cameraId.startsWith('camera.luna_') ? directCameras.frameJpeg(cameraId) : Buffer.from(await (await cameras.snapshot(cameraId)).arrayBuffer())));
   const vacuumPhotos = new VacuumPhotos(dataDir, devices);
   const news = new NewsService(dataDir, deps.fetch?.news);
+  const systems = new SystemsService(dataDir, deps.fetch?.systems, deps.systemctlShow);
   const webCameras = new WebCamerasService(dataDir);
   // Silencia a TV escolhida enquanto a Luna escuta (o microfone misturava a TV com o pedido)
   const tvDuck = new TvDuckService(ha, dataDir);
@@ -196,6 +200,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   chat.setPeople(people);
   people.on('update', () => hub.broadcast({ type: 'people_update' }));
   cameras.notify = (title, body) => void push.broadcast({ title, body, url: '/cameras', tag: 'camera-alerta' }).catch(() => undefined);
+  systems.notify = (title, body, tag) => void push.broadcast({ title, body, url: '/sistemas', tag }).catch(() => undefined);
   people.notify = (title, body) => void push.broadcast({ title, body, url: '/', tag: 'pessoas' }).catch(() => undefined);
   // Caixa de areia: entidades com cartão próprio (ficam fora da lista de aparelhos)
   const litter = new LitterService(db, ha, actionLogs, env.TZ);
@@ -321,7 +326,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;
@@ -405,6 +410,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(deviceRoutes);
   await app.register(weatherRoutes);
   await app.register(newsRoutes);
+  await app.register(systemsRoutes);
   await app.register(memoryRoutes);
   await app.register(settingsRoutes);
   await app.register(locationRoutes);
@@ -455,6 +461,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!deps.disableWatchTimer && env.NODE_ENV !== 'test') {
       app.services.watches.start();
       app.services.litter.start();
+      app.services.systems.start();
     }
     if (!deps.disableHaWs) app.services.haWs.start();
     // Gravações: espera o Home Assistant e o go2rtc subirem
@@ -483,6 +490,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     app.services.piper.stop();
     app.services.siri.stopPrewarm();
     await app.services.directCameras.close();
+    app.services.systems.stop();
     await db.$disconnect();
   });
 

@@ -624,3 +624,41 @@ export interface NewsDto {
   /** Fontes que não responderam na última busca */
   failed: string[];
 }
+
+/* ---------- Sistemas (monitorar os sistemas da casa: no ar, resposta e consumo) ---------- */
+export interface SystemConfigDto {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Endereço verificado a cada minuto (ou null: só o serviço) */
+  url: string | null;
+  /** Serviço systemd no servidor (ex.: beemash), para processador e memória */
+  unit: string | null;
+}
+export interface SystemServiceDto {
+  active: boolean;
+  /** running, exited, failed… */
+  sub: string;
+  since: string | null;
+  restarts: number | null;
+  memBytes: number | null;
+  /** % de um núcleo, média do último minuto */
+  cpuPct: number | null;
+  tasks: number | null;
+}
+export interface SystemStatusDto extends SystemConfigDto {
+  state: 'ok' | 'slow' | 'down' | 'unknown';
+  latencyMs: number | null;
+  httpStatus: number | null;
+  checkedAt: string | null;
+  /** Desde quando está fora (ou null) */
+  downSince: string | null;
+  error: string | null;
+  service: SystemServiceDto | null;
+  /** Últimos 30 dias: % do tempo no ar por dia (null = sem dados) */
+  uptime30: { date: string; pct: number | null }[];
+  /** Últimas 24 h em blocos de 10 min: tempo de resposta médio (null = sem dados ou fora) */
+  latency24: (number | null)[];
+  /** Memória nas últimas 24 h, blocos de 10 min (bytes) */
+  mem24: (number | null)[];
+}
