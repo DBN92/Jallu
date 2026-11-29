@@ -19,6 +19,7 @@ import { RecordingsSettings } from '../components/RecordingsSettings';
 import { WidgetSettings } from '../components/WidgetSettings';
 import { NewsSettings } from '../components/NewsSettings';
 import { SystemsSettings } from '../components/SystemsSettings';
+import { ServerFilesSettings } from '../components/ServerFilesSettings';
 import { ThemePicker } from '../components/ThemePicker';
 import { PhotoAlbumSettings } from '../components/PhotoAlbumSettings';
 import { PresenceSettings } from '../components/PresenceSettings';
@@ -489,6 +490,10 @@ export default function SettingsPage() {
 
       <Section title="Painel da TV (Fire TV)">
         <TvPanelSettings isAdmin={isAdmin} />
+      </Section>
+
+      <Section title="Servidor e fotos">
+        <ServerFilesSettings isAdmin={isAdmin} />
       </Section>
 
       <Section title="Sistemas">

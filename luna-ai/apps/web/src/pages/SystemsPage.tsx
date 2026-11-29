@@ -6,6 +6,81 @@ import { api, errorMessage } from '../services/api';
 import { Page } from '../components/Layout';
 import { Banner, PageHeader } from '../components/ui';
 
+interface ServerStatus {
+  hostname: string;
+  system: string;
+  uptimeHours: number;
+  cpu: { model: string; cores: number; usagePct: number | null };
+  memory: { totalBytes: number; availableBytes: number; usedPct: number };
+  temperatureC: number | null;
+  disks: { mount: string; totalBytes: number; freeBytes: number; usedPct: number }[];
+}
+
+/** Saúde do servidor da casa (só leitura): processador, memória, temperatura e discos */
+function ServerCard() {
+  const [st, setSt] = useState<ServerStatus | null>(null);
+  useEffect(() => {
+    const load = () => document.visibilityState === 'visible' && api<ServerStatus>('/api/server/status').then(setSt, () => undefined);
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!st) return null;
+  const up = st.uptimeHours >= 48 ? `${Math.round(st.uptimeHours / 24)} dias` : `${Math.round(st.uptimeHours)} h`;
+  return (
+    <div className="sy-card sy-server">
+      <div className="sy-server-head">
+        <span className="sy-logo">🖥</span>
+        <div className="min-w-0 flex-1">
+          <b>Servidor · {st.hostname}</b>
+          <p className="sy-mut truncate">
+            {st.system} · ligado há {up}
+          </p>
+        </div>
+      </div>
+      <div className="sy-metrics">
+        <div className="sy-metric">
+          <small>Processador</small>
+          <b>{st.cpu.usagePct !== null ? `${String(st.cpu.usagePct).replace('.', ',')}%` : '—'}</b>
+          <small>{st.cpu.cores} núcleos</small>
+        </div>
+        <div className="sy-metric">
+          <small>Memória</small>
+          <b>{st.memory.usedPct}%</b>
+          <small>
+            {fmtBytes(st.memory.totalBytes - st.memory.availableBytes)} de {fmtBytes(st.memory.totalBytes)}
+          </small>
+        </div>
+        <div className="sy-metric">
+          <small>Temperatura</small>
+          <b>{st.temperatureC !== null ? `${st.temperatureC} °C` : '—'}</b>
+        </div>
+        {st.disks.slice(0, 1).map((d) => (
+          <div key={d.mount} className="sy-metric">
+            <small>Disco {d.mount}</small>
+            <b>{fmtBytes(d.freeBytes)} livres</b>
+            <i className={`sy-bar ${d.usedPct > 85 ? 'warn' : ''}`}>
+              <i style={{ width: `${d.usedPct}%` }} />
+            </i>
+          </div>
+        ))}
+      </div>
+      {st.disks.length > 1 && (
+        <div className="sy-disks">
+          {st.disks.slice(1).map((d) => (
+            <p key={d.mount} className="sy-row">
+              <span>Disco {d.mount}</span>
+              <b>
+                {fmtBytes(d.freeBytes)} livres de {fmtBytes(d.totalBytes)}
+              </b>
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const STATE_LABEL: Record<SystemStatusDto['state'], string> = { ok: 'No ar', slow: 'Lento', down: 'Fora do ar', unknown: 'Verificando…' };
 
 export function fmtBytes(b: number | null | undefined) {
@@ -179,6 +254,7 @@ export default function SystemsPage() {
         }
       />
       {error && <Banner>{error}</Banner>}
+      <ServerCard />
       {list && !list.length && (
         <div className="sy-card sy-empty-card">
           <p>Cadastre os sistemas que você quer acompanhar (endereço e, se rodar no servidor, o nome do serviço).</p>

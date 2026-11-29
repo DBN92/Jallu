@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { CheckCircle2, Mic, XCircle } from 'lucide-react';
 import type { UiMessage } from '../stores/assistant';
 import { PROVIDER_LABEL } from '../lib/text';
+import { PhotoStrip } from './PhotoStrip';
 
 export function MessageList({ messages, interim, compact }: { messages: UiMessage[]; interim?: string; compact?: boolean }) {
   const end = useRef<HTMLDivElement>(null);
@@ -35,6 +36,7 @@ export function MessageList({ messages, interim, compact }: { messages: UiMessag
                 ))}
               </ul>
             )}
+            {m.actions?.filter((a) => a.photos?.length).map((a, i) => <PhotoStrip key={`ph${i}`} photos={a.photos!} />)}
             {!!m.notices?.length && <p className="mt-1.5 text-[11px] text-amber-200/70">{m.notices.join(' ')}</p>}
             {m.role === 'assistant' && m.provider && (
               <p className="font-hud mt-1 flex items-center gap-1 text-[10px] tracking-[0.18em] text-cyan-300/45 uppercase">

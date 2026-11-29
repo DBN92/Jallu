@@ -356,3 +356,15 @@ html.dpad :is(input, button, a, select, textarea, [tabindex]):focus { outline: 3
 @supports (-webkit-touch-callout: none) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select { font-size: max(16px, 1em); }
 }
+
+/* Fotos encontradas pela Luna (na conversa) */
+.ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 10px; white-space: normal; }
+.ph-grid button { aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, 0.06); }
+.ph-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph-view { position: fixed; z-index: 90; inset: 0; background: rgba(0, 0, 0, 0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; }
+.ph-view img { max-width: 100%; max-height: calc(100% - 48px); object-fit: contain; border-radius: 8px; }
+.ph-view p { color: rgba(255, 255, 255, 0.75); font-size: 13px; }
+.ph-x { position: absolute; top: max(env(safe-area-inset-top), 14px); right: 14px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.ph-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.ph-nav.l { left: 10px; }
+.ph-nav.r { right: 10px; }

@@ -7,6 +7,9 @@ import type { MemoryService } from '../memory/memory.service';
 import type { SettingsService } from '../settings/settings.service';
 import type { AutomationsService } from '../automations/automations.service';
 import type { ToolDefinition } from './types';
+import type { ServerInfoService } from '../server/server-info.service';
+import type { FilesService } from '../files/files.service';
+import type { SystemsService } from '../systems/systems.service';
 
 export interface ToolContext {
   userId: string;
@@ -20,6 +23,13 @@ export interface ToolContext {
 export interface ToolOutcome {
   output: Record<string, unknown>;
   action?: ActionResult;
+}
+
+/** Consultas do servidor (só leitura), ligadas depois de criar os serviços */
+export interface ServerTools {
+  info: ServerInfoService;
+  files: FilesService;
+  systems: SystemsService;
 }
 
 const CATEGORY_ENUM = ['lighting', 'switches', 'outlets', 'sensors', 'climate', 'vacuum', 'other'];
@@ -111,6 +121,48 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     parameters: { type: 'object', properties: { content: { type: 'string' } }, required: ['content'] },
   },
   {
+    name: 'get_server_status',
+    description: 'Saúde do servidor da casa (ZimaOS): processador, memória, temperatura, espaço livre nos discos e há quanto tempo está ligado. Só leitura.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'list_server_services',
+    description: 'O que está instalado e rodando no servidor: serviços (com memória de cada um), apps do ZimaOS e os sistemas acompanhados (no ar? tempo de resposta). Só leitura.',
+    parameters: { type: 'object', properties: { filter: { type: 'string', description: 'Parte do nome para filtrar (opcional), ex.: beemash' } } },
+  },
+  {
+    name: 'search_files',
+    description: 'Procura arquivos pelo nome e/ou data nas pastas liberadas pelo usuário (documentos, vídeos, imagens). Só leitura; não lê o conteúdo.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Palavras do nome do arquivo ou da pasta' },
+        kind: { type: 'string', enum: ['any', 'image', 'video', 'doc'] },
+        from: { type: 'string', description: 'Data inicial AAAA-MM-DD (modificado a partir de)' },
+        to: { type: 'string', description: 'Data final AAAA-MM-DD' },
+      },
+    },
+  },
+  {
+    name: 'folder_sizes',
+    description: 'Quanto espaço ocupam as pastas liberadas e quais subpastas são maiores.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'find_photos',
+    description:
+      'Busca FOTOS do usuário por período (data em que a foto foi tirada), por lugar (cidade/bairro onde foi tirada, pelo GPS da foto) e/ou por palavra no nome da pasta. As fotos aparecem na tela para o usuário. Não reconhece pessoas nem objetos.',
+    parameters: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'Data inicial AAAA-MM-DD' },
+        to: { type: 'string', description: 'Data final AAAA-MM-DD' },
+        place: { type: 'string', description: 'Cidade ou lugar onde a foto foi tirada (ex.: Ubatuba)' },
+        query: { type: 'string', description: 'Palavra no nome da pasta/arquivo (ex.: natal, viagem)' },
+      },
+    },
+  },
+  {
     name: 'create_automation_draft',
     description:
       'Cria um RASCUNHO de automação (não ativa). O usuário precisa revisar e confirmar na tela Automações. Gatilhos: horário fixo, pôr do sol, nascer do sol, sair/chegar em casa.',
@@ -130,6 +182,13 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 ];
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+/** “AAAA-MM-DD” → início (ou fim) do dia, horário local */
+const day = (v: unknown, end = false) => {
+  const m = str(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), end ? 23 : 0, end ? 59 : 0, end ? 59 : 0);
+  return Number.isNaN(d.getTime()) ? undefined : d.getTime();
+};
 
 export function deviceSummary(d: DeviceDto) {
   return {
@@ -156,6 +215,11 @@ export class ToolExecutor {
     private readonly automations: AutomationsService,
     private readonly timezone: string,
   ) {}
+
+  private server: ServerTools | null = null;
+  setServerTools(t: ServerTools) {
+    this.server = t;
+  }
 
   private actor(ctx: ToolContext): Actor {
     return { source: ctx.source, userId: ctx.userId };
@@ -279,6 +343,78 @@ export class ToolExecutor {
       case 'forget': {
         const n = await this.memory.forgetMatching(ctx.userId, str(args.content));
         return { output: { ok: true, removidas: n }, action: { tool: name, ok: n > 0, summary: n ? `${n} memória(s) apagada(s)` : 'Nenhuma memória correspondente' } };
+      }
+      case 'get_server_status': {
+        if (!this.server) return { output: { ok: false, erro: 'Consulta do servidor indisponível.' } };
+        const st = this.server.info.status();
+        const gb = (b: number) => Math.round((b / 1024 ** 3) * 10) / 10;
+        return {
+          output: {
+            ok: true,
+            servidor: st.hostname,
+            sistema: st.system,
+            ligado_ha_horas: st.uptimeHours,
+            processador: { modelo: st.cpu.model, nucleos: st.cpu.cores, uso_pct: st.cpu.usagePct, carga_1min: st.cpu.load1 },
+            memoria: { total_gb: gb(st.memory.totalBytes), livre_gb: gb(st.memory.availableBytes), uso_pct: st.memory.usedPct },
+            temperatura_c: st.temperatureC,
+            discos: st.disks.map((d) => ({ ponto: d.mount, total_gb: gb(d.totalBytes), livre_gb: gb(d.freeBytes), uso_pct: d.usedPct })),
+          },
+        };
+      }
+      case 'list_server_services': {
+        if (!this.server) return { output: { ok: false, erro: 'Consulta do servidor indisponível.' } };
+        const f = str(args.filter).toLowerCase();
+        const [services, apps] = await Promise.all([this.server.info.services(), this.server.info.containers()]);
+        const mb = (b: number | null) => (b === null ? null : Math.round(b / 1024 / 1024));
+        const svc = services.filter((x) => !f || x.name.toLowerCase().includes(f) || x.description.toLowerCase().includes(f));
+        const sys = this.server.systems.status().filter((x) => !f || x.name.toLowerCase().includes(f));
+        return {
+          output: {
+            ok: true,
+            servicos_rodando: svc.slice(0, 40).map((x) => ({ nome: x.name, descricao: x.description, memoria_mb: mb(x.memBytes) })),
+            total_servicos: svc.length,
+            apps_zimaos: apps.length ? apps.filter((a) => !f || a.name.toLowerCase().includes(f)).map((a) => ({ nome: a.name, situacao: a.status })) : 'sem permissão para ver os apps do ZimaOS (contêineres)',
+            sistemas_acompanhados: sys.map((x) => ({ nome: x.name, situacao: x.state, resposta_ms: x.latencyMs, processador_pct: x.service?.cpuPct ?? null, memoria_mb: mb(x.service?.memBytes ?? null), erro: x.error })),
+          },
+        };
+      }
+      case 'search_files': {
+        if (!this.server) return { output: { ok: false, erro: 'Consulta de arquivos indisponível.' } };
+        if (!this.server.files.folders().length) return { output: { ok: false, erro: 'Nenhuma pasta liberada. O usuário precisa liberar pastas em Ajustes › Servidor e fotos.' } };
+        const kind = ['any', 'image', 'video', 'doc'].includes(str(args.kind)) ? (str(args.kind) as 'any') : 'any';
+        const r = await this.server.files.search({ query: str(args.query), kind, since: day(args.from), until: day(args.to, true) });
+        return { output: { ok: true, total: r.total, arquivos: r.hits.map((h) => ({ pasta: h.folder, caminho: h.path, tamanho_mb: Math.round((h.sizeBytes / 1024 / 1024) * 10) / 10, modificado: h.modified.slice(0, 10) })) } };
+      }
+      case 'folder_sizes': {
+        if (!this.server) return { output: { ok: false, erro: 'Consulta de arquivos indisponível.' } };
+        if (!this.server.files.folders().length) return { output: { ok: false, erro: 'Nenhuma pasta liberada em Ajustes › Servidor e fotos.' } };
+        const gb = (b: number) => Math.round((b / 1024 ** 3) * 100) / 100;
+        const r = await this.server.files.sizes();
+        return { output: { ok: true, pastas: r.map((x) => ({ pasta: x.folder, total_gb: gb(x.totalBytes), arquivos: x.files, maiores: x.parts.map((p) => ({ nome: p.name, gb: gb(p.bytes) })) })) } };
+      }
+      case 'find_photos': {
+        if (!this.server) return { output: { ok: false, erro: 'Busca de fotos indisponível.' } };
+        if (!this.server.files.folders().some((f) => f.photos)) return { output: { ok: false, erro: 'Nenhuma pasta de fotos liberada. O usuário precisa escolher em Ajustes › Servidor e fotos.' } };
+        let near: { lat: number; lon: number; km: number } | undefined;
+        let placeName: string | null = null;
+        if (str(args.place)) {
+          const g = await this.weather.geocode(str(args.place)).catch(() => []);
+          if (!g.length) return { output: { ok: false, erro: `Não encontrei o lugar "${str(args.place)}".` } };
+          near = { lat: g[0]!.latitude, lon: g[0]!.longitude, km: 25 };
+          placeName = g[0]!.name;
+        }
+        const r = this.server.files.findPhotos({ from: day(args.from), to: day(args.to, true), query: str(args.query), near, limit: 24 });
+        const when = (p: { taken: number }) => new Date(p.taken).toISOString().slice(0, 10);
+        const desc = [str(args.from) && str(args.to) ? `de ${str(args.from)} a ${str(args.to)}` : '', placeName ? `em ${placeName}` : '', str(args.query) ? `“${str(args.query)}”` : ''].filter(Boolean).join(' ');
+        return {
+          output: { ok: true, total: r.total, mostrando: r.photos.length, lugar: placeName, primeira: r.photos.at(-1) ? when(r.photos.at(-1)!) : null, ultima: r.photos[0] ? when(r.photos[0]) : null, aviso: 'As fotos já aparecem na tela; não liste os nomes dos arquivos.' },
+          action: {
+            tool: 'show_photos',
+            ok: r.total > 0,
+            summary: r.total ? `${r.total} foto${r.total === 1 ? '' : 's'}${desc ? ` ${desc}` : ''}` : `Nenhuma foto${desc ? ` ${desc}` : ''}`,
+            photos: r.photos.map((p) => ({ id: p.id, taken: new Date(p.taken).toISOString(), name: p.name })),
+          },
+        };
       }
       case 'create_automation_draft': {
         const names = Array.isArray(args.devices) ? args.devices.map(str).filter(Boolean) : [];

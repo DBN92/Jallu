@@ -873,3 +873,7 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
   .sy-two { grid-template-columns: 1fr; }
   .sy-head { flex-wrap: wrap; }
 }
+.sy-server { margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px; }
+.sy-server-head { display: flex; align-items: center; gap: 12px; }
+.sy-server-head b { font-size: 16px; font-weight: 600; }
+.sy-disks .sy-row:last-child { border-bottom: 0; }

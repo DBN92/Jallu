@@ -119,6 +119,8 @@ export interface ActionResult {
   ok: boolean;
   summary: string;
   entityIds?: string[];
+  /** Fotos encontradas (ferramenta find_photos): aparecem como miniaturas na conversa */
+  photos?: { id: string; taken: string; name: string }[];
 }
 
 export interface ChatResponse {
