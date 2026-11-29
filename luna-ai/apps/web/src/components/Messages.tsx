@@ -7,7 +7,10 @@ import { PhotoStrip } from './PhotoStrip';
 export function MessageList({ messages, interim, compact }: { messages: UiMessage[]; interim?: string; compact?: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    // Rola só a caixa da conversa (scrollIntoView também arrastava a página inteira no iPhone/tablet)
+    let box = end.current?.parentElement ?? null;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
   }, [messages.length, interim]);
   return (
     <div className={`flex flex-col gap-3 ${compact ? '' : 'py-2'}`}>

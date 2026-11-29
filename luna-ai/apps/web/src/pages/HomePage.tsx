@@ -282,8 +282,15 @@ export default function HomePage() {
     const t = setTimeout(() => {
       setVoiceFocus(false);
       setTimeout(() => setNativeVoice(null), 500);
-      // Conversa por voz encerrada: a tela volta limpa (o histórico fica salvo em “Conversas”)
-      setTimeout(() => useAssistant.getState().state === 'idle' && newConversation(), 500);
+      // Conversa por voz encerrada: a tela volta limpa (o histórico fica salvo em “Conversas”).
+      // Só se a última fala foi por voz: se a pessoa escreveu algo nesse meio-tempo, a conversa fica.
+      setTimeout(() => {
+        const a = useAssistant.getState();
+        const lastUser = [...a.messages].reverse().find((m) => m.role === 'user');
+        if (a.state !== 'idle' || (lastUser && lastUser.channel !== 'voice') || document.activeElement instanceof HTMLInputElement) return;
+        diag('conversa fechada: fim da conversa por voz');
+        newConversation();
+      }, 500);
     }, 2500);
     return () => clearTimeout(t);
   }, [voiceFocus, voiceBusy, newConversation]);
@@ -299,9 +306,11 @@ export default function HomePage() {
   const lastUse = useRef(Date.now());
   useEffect(() => {
     const touch = () => (lastUse.current = Date.now());
-    const evts = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
-    evts.forEach((e) => window.addEventListener(e, touch, { passive: true }));
-    return () => evts.forEach((e) => window.removeEventListener(e, touch));
+    // Na captura: um item que segura o toque (botão giratório, carrossel) não esconde o uso.
+    // “input”/“focusin”: o teclado do Android nem sempre manda keydown.
+    const evts = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'input', 'focusin'];
+    evts.forEach((e) => window.addEventListener(e, touch, { passive: true, capture: true }));
+    return () => evts.forEach((e) => window.removeEventListener(e, touch, { capture: true }));
   }, []);
   useEffect(() => {
     lastUse.current = Date.now();
@@ -310,8 +319,12 @@ export default function HomePage() {
   useEffect(() => {
     if (!ambientEnabled) return setAmbient(false);
     const t = setInterval(() => {
-      const busy = state !== 'idle' || sr.listening || recorder.recording || realtime.active || realtime.connecting || text.length > 0;
-      if (!busy && document.visibilityState === 'visible' && Date.now() - lastUse.current > ambientDelay * 1000) {
+      const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+      const busy = state !== 'idle' || sr.listening || recorder.recording || realtime.active || realtime.connecting || text.length > 0 || typing;
+      // Com uma conversa aberta, espera bem mais (dá tempo de ler a resposta e escrever de novo)
+      const wait = (useAssistant.getState().messages.length ? Math.max(ambientDelay, 180) : ambientDelay) * 1000;
+      if (!busy && document.visibilityState === 'visible' && Date.now() - lastUse.current > wait) {
+        if (useAssistant.getState().messages.length) diag('conversa fechada: descanso de tela');
         setAmbient(true);
         newConversation(); // volta limpa ao sair do modo ambiente
       }
@@ -399,7 +412,8 @@ export default function HomePage() {
   const coords = weather.data ? `${weather.data.location.latitude.toFixed(2)}, ${weather.data.location.longitude.toFixed(2)}` : null;
   const hasChat = messages.length > 0 || !!interim;
   /** Fecha a janela de conversa e volta à tela inicial (o histórico fica salvo em “Conversas”). */
-  const closeChat = () => {
+  const closeChat = (why = 'botão fechar') => {
+    diag(`conversa fechada: ${why}`);
     tts.cancel();
     setText('');
     setInterim('');
@@ -409,7 +423,7 @@ export default function HomePage() {
   // Esc também fecha a conversa (teclado, tablet ou TV)
   useEffect(() => {
     if (!hasChat || voiceFocus) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeChat();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeChat('tecla Esc/voltar');
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -456,7 +470,7 @@ export default function HomePage() {
           inputRef={inputRef}
           muted={muted}
           onToggleMute={() => setMuted((m) => !m)}
-          onCloseChat={closeChat}
+          onCloseChat={() => closeChat()}
           weather={weather.data}
           health={health}
           cameras={cameraList}
@@ -496,7 +510,7 @@ export default function HomePage() {
           </button>
           {hasChat && (
             <button
-              onClick={closeChat}
+              onClick={() => closeChat()}
               aria-label="Fechar conversa"
               className="font-hud flex items-center gap-1 rounded-sm border border-cyan-300/25 bg-ink-950/75 px-2.5 py-1.5 text-xs font-semibold tracking-[0.14em] text-cyan-100/80 uppercase hover:border-cyan-300/50"
             >
