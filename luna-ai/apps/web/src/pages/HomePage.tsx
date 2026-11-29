@@ -287,7 +287,9 @@ export default function HomePage() {
       setTimeout(() => {
         const a = useAssistant.getState();
         const lastUser = [...a.messages].reverse().find((m) => m.role === 'user');
-        if (a.state !== 'idle' || (lastUser && lastUser.channel !== 'voice') || document.activeElement instanceof HTMLInputElement) return;
+        const lastBot = a.messages[a.messages.length - 1];
+        const hasMedia = lastBot?.actions?.some((x) => x.photos?.length);
+        if (a.state !== 'idle' || hasMedia || (lastUser && lastUser.channel !== 'voice') || document.activeElement instanceof HTMLInputElement) return;
         diag('conversa fechada: fim da conversa por voz');
         newConversation();
       }, 500);
@@ -295,6 +297,11 @@ export default function HomePage() {
     return () => clearTimeout(t);
   }, [voiceFocus, voiceBusy, newConversation]);
   const lastMsg = messages[messages.length - 1];
+  // Pediu fotos por voz: sai da tela de voz para mostrar as miniaturas na conversa
+  const photosShown = !!lastMsg?.actions?.some((a) => a.photos?.length);
+  useEffect(() => {
+    if (voiceFocus && photosShown) setVoiceFocus(false);
+  }, [voiceFocus, photosShown]);
   // A resposta só aparece se for a mais recente (não mostra a resposta anterior enquanto pensa)
   const lastReply = lastMsg?.role === 'assistant' ? lastMsg.content : '';
   const lastHeard = interim || ([...messages].reverse().find((m) => m.role === 'user')?.content ?? '');
@@ -641,7 +648,8 @@ export default function HomePage() {
           setState('idle');
           setVoiceFocus(false);
           setNativeVoice(null);
-          setTimeout(newConversation, 500);
+          // Só sai da tela de voz: a conversa continua aberta para ver o resultado e escrever
+          diag('tela de voz fechada (conversa mantida)');
         }}
       />
 

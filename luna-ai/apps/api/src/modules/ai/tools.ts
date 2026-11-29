@@ -407,7 +407,11 @@ export class ToolExecutor {
         const when = (p: { taken: number }) => new Date(p.taken).toISOString().slice(0, 10);
         const desc = [str(args.from) && str(args.to) ? `de ${str(args.from)} a ${str(args.to)}` : '', placeName ? `em ${placeName}` : '', str(args.query) ? `“${str(args.query)}”` : ''].filter(Boolean).join(' ');
         return {
-          output: { ok: true, total: r.total, mostrando: r.photos.length, lugar: placeName, primeira: r.photos.at(-1) ? when(r.photos.at(-1)!) : null, ultima: r.photos[0] ? when(r.photos[0]) : null, aviso: 'As fotos já aparecem na tela; não liste os nomes dos arquivos.' },
+          output: { ok: true, total: r.total, mostrando: r.photos.length, lugar: placeName, primeira: r.photos.at(-1) ? when(r.photos.at(-1)!) : null, ultima: r.photos[0] ? when(r.photos[0]) : null, aviso: r.total
+              ? 'As fotos já aparecem na tela; não liste os nomes dos arquivos.'
+              : str(args.query)
+                ? `Nenhuma pasta ou arquivo tem "${str(args.query)}" no nome. A Luna NÃO reconhece pessoas nem rostos nas fotos: diga isso com clareza (não fale em "período") e sugira buscar por data ou lugar, ou guardar as fotos dessa pessoa numa pasta com o nome dela.`
+                : 'Nenhuma foto nesse filtro: diga isso e sugira outra data ou lugar.' },
           action: {
             tool: 'show_photos',
             ok: r.total > 0,
