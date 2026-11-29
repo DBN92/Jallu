@@ -643,42 +643,35 @@ html.painel .m-chip { background: #0d1424; }
 .pn-vac-btns button { padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(125, 211, 252, 0.3); color: #e0f2fe; font-size: 12.5px; font-weight: 600; }
 .pn-vac-btns button:disabled { opacity: 0.5; }
 .pn-cats, .pn-shop { margin-top: 10px; padding: 10px 12px; flex: none; }
-.pn-cats > div { display: flex; gap: 12px; margin: 4px -4px 0; padding: 4px 4px 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: rgba(125, 211, 252, 0.3) transparent; touch-action: pan-x; }
-.pn-cats > div::-webkit-scrollbar { height: 3px; }
-.pn-cats > div::-webkit-scrollbar-thumb { background: rgba(125, 211, 252, 0.3); border-radius: 2px; }
-/* com 6 gatos, rola para o lado (nome inteiro, sem cortar) */
-.pn-cats span { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; min-width: 48px; scroll-snap-align: start; scroll-margin-left: 4px; }
-.pn-cats i { flex: none; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #1e293b; font-style: normal; font-size: 16px; }
-.pn-cats i img { width: 100%; height: 100%; object-fit: cover; }
-.pn-cats span.warn i { outline: 2px solid #fcd34d; outline-offset: 1px; }
-.pn-cats small { font-size: 11px; color: #cbd5e1; white-space: nowrap; }
-/* Esteira dos gatos: anda sozinha (transform na placa de vídeo), emenda sem pulo, tocar pausa */
-.pn-cats > .pn-belt-vp { overflow: hidden; scroll-snap-type: none; touch-action: pan-y; display: flex; align-items: center; margin: 2px -12px 0; padding: 6px 0 8px; }
-.pn-belt-vp.moving { -webkit-mask: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
-.pn-belt { display: flex; width: max-content; }
-.pn-belt-half { display: flex; gap: 16px; padding: 0 8px 0 12px; }
-.pn-belt.run { animation: pn-belt var(--dur, 20s) linear infinite; will-change: transform; }
-.pn-belt.paused { animation-play-state: paused; }
-@keyframes pn-belt { to { transform: translate3d(-50%, 0, 0); } }
-/* Parado (escolha do aparelho) ou menos animação: rola com o dedo */
-.pn-cats > .pn-belt-vp.manual { overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
-.pn-cats > .pn-belt-vp.manual::-webkit-scrollbar { display: none; }
-.pn-cats-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pn-cats-mode { flex: none; width: 28px; height: 24px; border-radius: 8px; display: grid; place-items: center; border: 1px solid rgba(125, 211, 252, 0.22); color: rgba(224, 242, 254, 0.75); }
-/* Menos animação: sem esteira, rola com o dedo */
-html.calm-motion .pn-belt.run { animation: none; }
-html.calm-motion .pn-cats > .pn-belt-vp { overflow-x: auto; touch-action: pan-x; }
+/* Caixa de areia com foto: um gato por vez ocupando o cartão, informações por cima */
+.pn-cats.pn-cats-photo { padding: 0; overflow: hidden; position: relative; }
+.pn-cs { position: relative; flex: 1; min-height: 170px; display: flex; }
+.pn-cs-track { flex: 1; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y; }
+.pn-cs-track::-webkit-scrollbar { display: none; }
+.pn-cs-slide { position: relative; flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; background: #0f1828; }
+.pn-cs-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.pn-cs-slide.nophoto { background: radial-gradient(120% 90% at 80% 10%, rgba(56, 189, 248, 0.2), transparent 60%), linear-gradient(160deg, #13223a, #0b1424); }
+.pn-cs-emoji { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 64px; opacity: 0.85; }
+.pn-cs-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3, 7, 15, 0.6) 0, transparent 28%, transparent 42%, rgba(3, 7, 15, 0.92) 100%); pointer-events: none; }
+.pn-cs-info { position: absolute; left: 14px; right: 14px; bottom: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; color: #fff; text-align: left; }
+.pn-cs-info b { font-size: clamp(22px, 3.6vh, 30px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
+.pn-cs-info small { font-size: 12.5px; font-weight: 500; color: #e0f2fe; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
+.pn-cs-info em { margin-top: 5px; font-style: normal; padding: 4px 10px; border-radius: 999px; background: #fbbf24; color: #000; font-size: 11.5px; font-weight: 700; }
+.pn-cs-top { position: absolute; left: 12px; right: 10px; top: 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.pn-cs-top > * { pointer-events: auto; }
+.pn-cs-top .pn-label { color: rgba(240, 249, 255, 0.85); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+.pn-cs-top .pn-cats-mode { background: rgba(0, 0, 0, 0.35); border-color: rgba(255, 255, 255, 0.3); color: #fff; }
+.pn-cs-dots { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
+.pn-cs-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.45); transition: width 0.3s, background 0.3s; }
+.pn-cs-dots i.warn { background: #fbbf24; }
+.pn-cs-dots i.on { width: 18px; background: #a5f3fc; }
+.pn-cs-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.15); pointer-events: none; }
+.pn-cs-bar i { display: block; height: 100%; background: #a5f3fc; transform-origin: left; animation: pn-cs-fill linear both; }
+@keyframes pn-cs-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+html.calm-motion .pn-cs-bar { display: none; }
 /* Tablet deitado: o cartão dos gatos desce até a barra de baixo (sem o vão) e os círculos crescem */
 .pn-left .pn-cats { flex: 1 1 auto; min-height: 130px; display: flex; flex-direction: column; }
-.pn-cats > .pn-label { align-self: flex-start; text-align: left; }
 .pn-left .pn-cats ~ .pn-spacer { display: none; }
-.pn-left .pn-cats > .pn-belt-vp { flex: 1; }
-.pn-left .pn-cats span { min-width: clamp(64px, 11vh, 96px); gap: 7px; scroll-margin-left: 6px; }
-.pn-left .pn-cats i { width: clamp(58px, 10vh, 88px); height: clamp(58px, 10vh, 88px); font-size: 30px; }
-.pn-left .pn-cats span.warn i { outline-width: 3px; outline-offset: 2px; }
-.pn-left .pn-cats small { font-size: 12.5px; }
-.pn-left .pn-cats .pn-warn { font-size: 12.5px; }
-.pn-cats small b { font-weight: 700; color: #e0f2fe; }
 .pn-warn { margin-top: 6px; font-size: 11.5px; line-height: 1.35; color: #fcd34d; }
 .pn-shop p:last-child { margin-top: 4px; font-size: 12.5px; color: #cbd5e1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Notícias (preenchem o que sobra da telinha e rolam) */
@@ -804,8 +797,7 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
   .pn-knob span { display: none; }
   .pn-left .pn-spacer { display: none; }
   .pn-left .pn-cats { flex: none; min-height: 0; }
-  .pn-left .pn-cats i { width: 46px; height: 46px; font-size: 18px; }
-  .pn-left .pn-cats span { min-width: 54px; }
+  .pn-cats-photo .pn-cs { min-height: 240px; }
   .pn-talk { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; margin: 0; padding: 10px max(env(safe-area-inset-right), 18px) calc(env(safe-area-inset-bottom) + 10px) max(env(safe-area-inset-left), 18px); background: rgba(7, 11, 20, 0.96); border-top: 1px solid rgba(125, 211, 252, 0.12); }
 }
 

@@ -315,17 +315,8 @@ export function PainelHome(p: ModernHomeProps) {
         )}
         {vacuum?.vacuum && <PainelVacuum device={vacuum} onMsg={flash} />}
         {box && box.cats.length > 0 && (
-          <div className="pn-card pn-cats">
-            <div className="pn-cats-head">
-              <button className="pn-label" onClick={() => navigate(`/caixa-de-areia/${box.id}`)}>
-                Caixa de areia · hoje {box.todayCount} ›
-              </button>
-              <button className="pn-cats-mode" onClick={() => setCatsAuto(!catsAuto)} aria-label={catsAuto ? 'Deixar os gatos parados' : 'Deixar os gatos andando sozinhos'} title={catsAuto ? 'Parar' : 'Andar sozinho'}>
-                {catsAuto ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              </button>
-            </div>
-            <CatBelt cats={box.cats} auto={catsAuto} />
-            {catAlert?.alert && <p className="pn-warn">⚠ {catAlert.alert}</p>}
+          <div className="pn-card pn-cats pn-cats-photo">
+            <CatSlides cats={box.cats} auto={catsAuto} onToggle={() => setCatsAuto(!catsAuto)} title={`Caixa de areia · hoje ${box.todayCount} ›`} onOpen={() => navigate(`/caixa-de-areia/${box.id}`)} />
           </div>
         )}
         <div className="pn-spacer" />
@@ -613,56 +604,93 @@ function PainelVacuum({ device, onMsg }: { device: DeviceDto; onMsg: (m: string)
   );
 }
 
+
+type CatInfo = { id: string; name: string; todayVisits: number; alert: string | null; photo: number | null; lastVisitAt: string | null };
+const SLIDE_MS = 5000;
+const ALERT_MS = 9000;
+
+/** “última às 14:32” / “última ontem às 09:10” / “última em 25/11” */
+function lastVisit(iso: string | null) {
+  if (!iso) return 'sem visitas ainda';
+  const d = new Date(iso);
+  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(new Date()) - day(d)) / 86_400_000);
+  if (diff <= 0) return `última às ${hm}`;
+  if (diff === 1) return `última ontem às ${hm}`;
+  return `última em ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+}
+
 /**
- * Gatos numa esteira que anda sozinha, devagar e sem fim (a lista vai duplicada e a placa de vídeo
- * desliza; quando acaba a primeira volta, emenda sem pulo). Só anda se não couberem todos; tocar pausa.
+ * Caixa de areia com a foto de um gato por vez ocupando o cartão inteiro, e as informações por cima.
+ * Troca sozinha (o gato em alerta vem primeiro e fica mais tempo); arrastar passa; ⏸ deixa parado.
  */
-function CatBelt({ cats, auto }: { cats: { id: string; name: string; todayVisits: number; alert: string | null; photo: number | null }[]; auto: boolean }) {
-  const vp = useRef<HTMLDivElement>(null);
-  const half = useRef<HTMLDivElement>(null);
-  const [dur, setDur] = useState<number | null>(null);
-  const [paused, setPaused] = useState(false);
-  const pauseT = useRef(0);
+function CatSlides({ cats, auto, onToggle, title, onOpen }: { cats: CatInfo[]; auto: boolean; onToggle: () => void; title: string; onOpen: () => void }) {
+  const list = useMemo(() => [...cats.filter((c) => c.alert), ...cats.filter((c) => !c.alert)], [cats]);
+  const track = useRef<HTMLDivElement>(null);
+  const [idx, setIdx] = useState(0);
+  const [tick, setTick] = useState(0);
+  const held = useRef(0);
+  const cur = list[Math.min(idx, list.length - 1)];
+  const ms = cur?.alert ? ALERT_MS : SLIDE_MS;
+  // Anda sozinho: espera o tempo do gato atual e passa para o próximo (volta ao primeiro no fim)
   useEffect(() => {
-    const measure = () => {
-      const v = vp.current;
-      const h = half.current;
-      if (!v || !h) return;
-      const w = h.scrollWidth;
-      setDur(auto && w > v.clientWidth + 4 ? Math.max(14, w / 24) : null); // ~24 px por segundo
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    if (vp.current) ro.observe(vp.current);
-    if (half.current) ro.observe(half.current);
-    return () => ro.disconnect();
-  }, [cats.length, auto]);
-  useEffect(() => () => window.clearTimeout(pauseT.current), []);
-  const hold = () => {
-    setPaused(true);
-    window.clearTimeout(pauseT.current);
-    pauseT.current = window.setTimeout(() => setPaused(false), 5000);
+    if (!auto || list.length < 2) return;
+    const t = window.setTimeout(() => {
+      const el = track.current;
+      if (!el || document.visibilityState !== 'visible' || Date.now() < held.current) {
+        setTick((n) => n + 1); // mexeram agora há pouco (ou tela escondida): tenta de novo no próximo ciclo
+        return;
+      }
+      const next = (idx + 1) % list.length;
+      el.scrollTo({ left: next * el.clientWidth, behavior: next === 0 ? 'auto' : 'smooth' });
+      if (next === 0) setIdx(0);
+    }, ms);
+    return () => window.clearTimeout(t);
+  }, [auto, idx, ms, list.length, tick]);
+  const onScroll = () => {
+    const el = track.current;
+    if (el) setIdx(Math.round(el.scrollLeft / el.clientWidth));
   };
-  const items = cats.map((c) => (
-    <span key={c.id} className={c.alert ? 'warn' : ''}>
-      <i>{c.photo ? <img src={`/api/litter/cats/${c.id}/photo?v=${c.photo}`} alt="" /> : '🐱'}</i>
-      <small>
-        {c.name} <b>{c.todayVisits}</b>
-      </small>
-    </span>
-  ));
   return (
-    <div className={`pn-belt-vp ${dur ? 'moving' : auto ? '' : 'manual'}`} ref={vp} onPointerDown={dur ? hold : undefined}>
-      <div className={`pn-belt ${dur ? 'run' : ''} ${paused ? 'paused' : ''}`} style={dur ? { ['--dur' as string]: `${dur}s` } : undefined}>
-        <div className="pn-belt-half" ref={half}>
-          {items}
-        </div>
-        {dur && (
-          <div className="pn-belt-half" aria-hidden>
-            {items}
+    <div className="pn-cs">
+      <div className="pn-cs-track" ref={track} onScroll={onScroll} onPointerDown={() => (held.current = Date.now() + 8000)}>
+        {list.map((c) => (
+          <div key={c.id} className={`pn-cs-slide ${c.photo ? '' : 'nophoto'}`}>
+            {c.photo ? <img src={`/api/litter/cats/${c.id}/photo?v=${c.photo}`} alt="" draggable={false} /> : <span className="pn-cs-emoji">🐱</span>}
+            <span className="pn-cs-shade" />
+            <span className="pn-cs-info">
+              <b>{c.name}</b>
+              <small>
+                {c.todayVisits === 0 ? 'nenhuma visita hoje' : c.todayVisits === 1 ? '1 visita hoje' : `${c.todayVisits} visitas hoje`} · {lastVisit(c.lastVisitAt)}
+              </small>
+              {c.alert && <em>⚠ {c.alert}</em>}
+            </span>
           </div>
+        ))}
+      </div>
+      <div className="pn-cs-top">
+        <button className="pn-label" onClick={onOpen}>
+          {title}
+        </button>
+        {list.length > 1 && (
+          <button className="pn-cats-mode" onClick={onToggle} aria-label={auto ? 'Deixar parado neste gato' : 'Trocar os gatos sozinho'} title={auto ? 'Parar' : 'Andar sozinho'}>
+            {auto ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          </button>
         )}
       </div>
+      {list.length > 1 && (
+        <div className="pn-cs-dots">
+          {list.map((c, i) => (
+            <i key={c.id} className={`${i === idx ? 'on' : ''} ${c.alert ? 'warn' : ''}`} />
+          ))}
+        </div>
+      )}
+      {auto && list.length > 1 && (
+        <i className="pn-cs-bar">
+          <i key={`${idx}-${ms}`} style={{ animationDuration: `${ms}ms` }} />
+        </i>
+      )}
     </div>
   );
 }
