@@ -34,7 +34,8 @@ export function SystemsSettings({ isAdmin }: { isAdmin: boolean }) {
     await api(`/api/systems/${id}`, { method: 'DELETE' }).catch((e) => setError(errorMessage(e)));
     await load();
   };
-  const input = 'w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-white outline-none focus:border-sky-300/50';
+  // 16 px: com letra menor o iPhone dá zoom na página ao tocar no campo (e ela fica deslocada)
+  const input = 'w-full rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-base text-white outline-none focus:border-sky-300/50';
   return (
     <div id="sistemas" className="space-y-3 p-4 text-sm">
       <p className="text-xs text-white/50">

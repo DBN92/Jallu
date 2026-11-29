@@ -350,3 +350,9 @@ html.in-app .recado-alert::after, html.in-app .recado-alert-icon { animation: no
 
 /* Controle remoto da TV (login e telas fora do modo TV): destaque bem visível no item selecionado */
 html.dpad :is(input, button, a, select, textarea, [tabindex]):focus { outline: 3px solid #22d3ee !important; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(34, 211, 238, 0.25) !important; }
+
+/* iPhone: campos com letra menor que 16 px fazem o Safari dar zoom na página ao tocar (e ela fica
+   deslocada depois). Só no iOS, todos os campos ficam com pelo menos 16 px. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select { font-size: max(16px, 1em); }
+}
