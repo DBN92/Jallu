@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { Bot, Brain, Cctv, CloudSun, Home, ListChecks, MessagesSquare, Settings, Workflow } from 'lucide-react';
 import { useAssistant } from '../stores/assistant';
 import { useKioskMode } from '../hooks/useKioskMode';
+import { useIdleHome } from '../hooks/useIdleHome';
 import { AnimatedBackground } from './AnimatedBackground';
 import { Bezel, Scene } from './Scene';
 import { CameraViewer } from './CameraViewer';
@@ -34,6 +35,7 @@ function ConnectionBar() {
 
 export function Layout() {
   useKioskMode();
+  useIdleHome();
   return (
     <div className="app-bg layout-root relative flex h-full flex-col">
       <SkyBackdrop />
