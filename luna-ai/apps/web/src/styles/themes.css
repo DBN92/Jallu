@@ -955,9 +955,9 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .cr-review b { color: #fef3c7; }
 .cr-round { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(125, 211, 252, 0.22); color: #e0f2fe; background: rgba(11, 18, 32, 0.55); }
 /* Janelas (iguais à conversa da Luna) */
-.cr-shade { position: fixed; z-index: 70; inset: 0; background: rgba(3, 6, 12, 0.62); display: flex; align-items: flex-end; justify-content: center; padding: 12px; padding-bottom: max(env(safe-area-inset-bottom), 12px); }
+.cr-shade { position: fixed; z-index: 90; inset: 0; background: rgba(3, 6, 12, 0.62); display: flex; align-items: flex-end; justify-content: center; padding: 12px; padding-bottom: max(env(safe-area-inset-bottom), 12px); }
 @media (min-width: 700px) { .cr-shade { align-items: center; } }
-.cr-sheet { width: min(520px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; background: #0b1220; border: 1px solid rgba(125, 211, 252, 0.25); border-radius: 22px; padding: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); color: #e0f2fe; }
+.cr-sheet { width: min(520px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; background: #0b1220; border: 1px solid rgba(125, 211, 252, 0.25); border-radius: 22px; padding: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); color: #e0f2fe; padding-bottom: 20px; }
 .cr-sh { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .cr-sh .cr-label { margin: 0; }
 .cr-x { width: 32px; height: 32px; flex: none; border-radius: 10px; display: grid; place-items: center; border: 1px solid rgba(125, 211, 252, 0.22); }
@@ -989,7 +989,7 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 /* App separado (iPhone): fundo do Painel, barra de baixo com Falar e as abas */
 .cr-app { position: fixed; inset: 0; display: flex; flex-direction: column; color: #e0f2fe; font-family: Inter, -apple-system, system-ui, sans-serif;
   background: linear-gradient(180deg, #070b14 0, rgba(7, 11, 20, 0) 140px), linear-gradient(160deg, #0f1828 0%, #070b14 50%, #0c1322 100%); }
-.cr-app-body { flex: 1; min-height: 0; overflow-y: auto; padding: max(env(safe-area-inset-top), 18px) 16px 24px; -webkit-overflow-scrolling: touch; }
+.cr-app-body { flex: 1; min-height: 0; overflow-y: auto; padding: max(env(safe-area-inset-top), 18px) 16px 24px; }
 .cr-app-body > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 .cr-app .cr-grid, .cr-app .cr-two { grid-template-columns: 1fr; }
 .cr-app .cr-mets { grid-template-columns: 1fr 1fr; }

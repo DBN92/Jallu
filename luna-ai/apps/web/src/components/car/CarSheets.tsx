@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Camera, X } from 'lucide-react';
 import { api, errorMessage } from '../../services/api';
 import { brl, kmText, useCar, type CarIcon, type CarItem, type CarRecord, type CarStatus } from '../../stores/car';
@@ -53,7 +54,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // Direto no <body>: no iPhone, dentro da área que rola, a janela ficava por baixo da barra de baixo
+  // (e o botão Salvar sumia atrás dela)
+  return createPortal(
     <div className="cr-shade" onClick={onClose}>
       <div className="cr-sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="cr-sh">
@@ -64,7 +67,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
