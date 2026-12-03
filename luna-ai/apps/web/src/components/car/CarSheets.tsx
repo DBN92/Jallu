@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Camera, X } from 'lucide-react';
+import { CalendarDays, Camera, X } from 'lucide-react';
 import { api, errorMessage } from '../../services/api';
 import { brl, kmText, useCar, type CarIcon, type CarItem, type CarRecord, type CarStatus } from '../../stores/car';
 import { CarGlyph } from './CarGlyph';
@@ -36,6 +36,20 @@ async function photoForm(file: File) {
   return f;
 }
 const thousands = (n: number | null | undefined) => (n || n === 0 ? n.toLocaleString('pt-BR') : '');
+
+/**
+ * Data mostrada como 03/12/2026. O campo de data do iPhone fica invisível por cima (abre o seletor
+ * do próprio iPhone ao tocar), porque o desenho dele não respeita a largura da coluna.
+ */
+function DateField({ value, onChange, max }: { value: string; onChange: (v: string) => void; max?: string }) {
+  return (
+    <label className="cr-inp cr-date">
+      <span className={value ? '' : 'cr-ph'}>{value ? value.split('-').reverse().join('/') : 'escolher'}</span>
+      <CalendarDays size={17} />
+      <input type="date" value={value} max={max} onChange={(e) => onChange(e.target.value)} aria-label="Data" />
+    </label>
+  );
+}
 
 /** Escolher foto (câmera ou galeria do celular), com o texto em português */
 function PhotoPick({ file, onPick }: { file: File | null; onPick: (f: File | null) => void }) {
@@ -165,7 +179,7 @@ export function ServiceSheet({ st, preset, onClose }: { st: CarStatus; preset?: 
       <div className="cr-g2">
         <div>
           <label className="cr-fl">Data</label>
-          <input className="cr-inp" type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+          <DateField value={date} max={todayIso()} onChange={setDate} />
         </div>
         <div>
           <label className="cr-fl">Km no dia</label>
@@ -325,7 +339,7 @@ export function CarInfoSheet({ st, onClose }: { st: CarStatus; onClose: () => vo
         </div>
         <div>
           <label className="cr-fl">Seguro vence</label>
-          <input className="cr-inp" type="date" value={f.insuranceDue} onChange={up('insuranceDue')} />
+          <DateField value={f.insuranceDue} onChange={(v) => setF((x) => ({ ...x, insuranceDue: v }))} />
         </div>
       </div>
       <p className="cr-note">O final da placa e o estado servem para lembrar do IPVA e do licenciamento. A placa inteira não é guardada.</p>
@@ -441,7 +455,7 @@ export function ItemSheet({ item, onClose }: { item: CarItem | null; onClose: ()
         <div className="cr-g2">
           <div>
             <label className="cr-fl">Vence em</label>
-            <input className="cr-inp" type="date" value={f.dueDate} onChange={up('dueDate')} />
+            <DateField value={f.dueDate} onChange={(v) => setF((x) => ({ ...x, dueDate: v }))} />
           </div>
           <div>
             <label className="cr-fl">Repete a cada (meses)</label>
@@ -467,7 +481,7 @@ export function ItemSheet({ item, onClose }: { item: CarItem | null; onClose: ()
             </div>
             <div>
               <label className="cr-fl">Última vez (data)</label>
-              <input className="cr-inp" type="date" value={f.lastDate} onChange={up('lastDate')} />
+              <DateField value={f.lastDate} onChange={(v) => setF((x) => ({ ...x, lastDate: v }))} />
             </div>
           </div>
         </>

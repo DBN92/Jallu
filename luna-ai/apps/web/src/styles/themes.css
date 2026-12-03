@@ -1008,10 +1008,12 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
   .cr-grid, .cr-two { grid-template-columns: 1fr; }
   .cr-mets { grid-template-columns: 1fr 1fr; }
 }
-/* iPhone: o campo de data tem largura mínima própria e passava por cima do campo ao lado */
-.cr-inp[type='date'] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; height: 48px; line-height: 24px; text-align: left; }
-.cr-inp[type='date']::-webkit-date-and-time-value { text-align: left; margin: 0; }
-.cr-inp[type='date']::-webkit-datetime-edit { padding: 0; }
+/* Data: texto próprio (03/12/2026) com o campo do aparelho invisível por cima */
+.cr-date { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow: hidden; cursor: pointer; }
+.cr-date span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-date .cr-ph { color: rgba(148, 163, 184, 0.55); }
+.cr-date svg { flex: none; color: #a5f3fc; }
+.cr-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; -webkit-appearance: none; appearance: none; border: 0; padding: 0; margin: 0; cursor: pointer; font-size: 16px; }
 .cr-g2 > div { overflow: hidden; }
 .cr-chips + .cr-g2, .cr-chips + input + .cr-g2 { margin-top: 4px; }
 .cr-hint { font-size: 12px; color: rgba(253, 230, 138, 0.85); text-align: center; margin-top: 8px; }
