@@ -11,6 +11,8 @@ export interface PushMessage {
   url: string;
   /** Avisos com a mesma etiqueta se substituem no celular */
   tag?: string;
+  /** Ícone do aviso (app separado, ex.: /carro/icon-192.png) */
+  icon?: string;
 }
 
 type Sender = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string) => Promise<unknown>;

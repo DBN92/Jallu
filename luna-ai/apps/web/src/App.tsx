@@ -68,6 +68,8 @@ const LitterPage = lazy(() => import('./pages/LitterPage'));
 const WasherPage = lazy(() => import('./pages/WasherPage'));
 const SystemsPage = lazy(() => import('./pages/SystemsPage'));
 const House3DPage = lazy(() => import('./pages/House3DPage'));
+const CarPage = lazy(() => import('./pages/CarPage'));
+const CarApp = lazy(() => import('./pages/CarApp'));
 const TvApp = lazy(() => import('./tv/TvApp'));
 const TvPanel = lazy(() => import('./tv/TvPanel'));
 
@@ -210,6 +212,13 @@ export default function App() {
     );
   }
   if (status === 'setup' || status === 'login') return <LoginPage mode={status} />;
+  // App separado do carro (iPhone): sem o menu e os avisos da Luna
+  if (location.pathname.startsWith('/carro/app'))
+    return (
+      <Suspense fallback={<Splash />}>
+        <CarApp />
+      </Suspense>
+    );
   if (tv)
     return (
       <Suspense fallback={<Splash />}>
@@ -249,6 +258,7 @@ export default function App() {
             <Route path="cameras" element={<CamerasPage />} />
             <Route path="gravacoes" element={<RecordingsPage />} />
             <Route path="sistemas" element={<SystemsPage />} />
+            <Route path="carro" element={<CarPage />} />
             <Route path="clima" element={<WeatherPage />} />
             <Route path="memoria" element={<MemoryPage />} />
             <Route path="automacoes" element={<AutomationsPage />} />

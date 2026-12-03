@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Bed, Film, LayoutGrid, Moon, Pause, Play, PowerOff, SendHorizontal, Server, Sparkles, Sun, Video, X } from 'lucide-react';
+import { Bed, CarFront, Film, LayoutGrid, Moon, Pause, Play, PowerOff, SendHorizontal, Server, Sparkles, Sun, Video, X } from 'lucide-react';
 import type { CameraDto, DeviceDto, SystemStatusDto, TvPanelDto, TvSceneIcon } from '@luna/shared/types';
 import { api, errorMessage } from '../services/api';
 import { useDevices } from '../stores/devices';
@@ -597,6 +597,10 @@ export function PainelHome(p: ModernHomeProps) {
                   {label}
                 </NavLink>
               ))}
+              <NavLink to="/carro">
+                <CarFront className="h-6 w-6" />
+                Carro
+              </NavLink>
               <NavLink to="/sistemas">
                 <Server className="h-6 w-6" />
                 Sistemas

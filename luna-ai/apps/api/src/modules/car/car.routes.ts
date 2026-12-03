@@ -82,7 +82,10 @@ export async function carRoutes(app: FastifyInstance) {
     return car.saveItem(b);
   });
   app.delete('/api/car/items/:id', { preHandler: requireAuth }, async (req) => car.removeItem(id.parse(req.params).id));
-  app.post('/api/car/services', { preHandler: requireAuth }, async (req) => car.addService(serviceBody.parse(req.body)));
+  app.post('/api/car/services', { preHandler: requireAuth }, async (req) => {
+    const r = car.addService(serviceBody.parse(req.body));
+    return { ...r.status, created: r.record.id };
+  });
   app.delete('/api/car/services/:id', { preHandler: requireAuth }, async (req) => car.removeService(id.parse(req.params).id));
   app.post('/api/car/services/:id/photo', { preHandler: requireAuth }, async (req) => {
     const { id: sid } = id.parse(req.params);

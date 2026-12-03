@@ -35,14 +35,15 @@ function deviceLabel() {
   return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Navegador';
 }
 
-export async function enablePush(): Promise<void> {
+/** `app` separa os avisos de um app instalado à parte (ex.: “Carro”) dos da Luna */
+export async function enablePush(app?: string): Promise<void> {
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error(perm === 'denied' ? 'As notificações estão bloqueadas para a Luna. Libere nos ajustes do celular.' : 'Permissão não concedida.');
   const { publicKey } = await api<{ publicKey: string }>('/api/push/key');
   const reg = await registration();
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKey(publicKey) }));
   const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
-  await api('/api/push/subscribe', { body: { endpoint: j.endpoint, keys: j.keys, label: deviceLabel() } });
+  await api('/api/push/subscribe', { body: { endpoint: j.endpoint, keys: j.keys, label: app ? `${app} · ${deviceLabel()}` : deviceLabel() } });
 }
 
 export async function disablePush(): Promise<void> {

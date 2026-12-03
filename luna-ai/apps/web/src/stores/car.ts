@@ -90,6 +90,7 @@ export function sinceText(iso: string) {
 export function carShort(name: string) {
   const n = name.toLowerCase();
   if (n.includes('óleo')) return 'óleo';
+  if (n.includes('seguro')) return 'seguro';
   if (n.includes('rodízio')) return 'rodízio';
   if (n.includes('ipva')) return 'IPVA';
   if (n.includes('revisão')) return 'revisão';

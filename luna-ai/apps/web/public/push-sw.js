@@ -10,7 +10,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(msg.title, {
       body: msg.body,
       tag: msg.tag,
-      icon: '/icon-192.png',
+      icon: msg.icon || '/icon-192.png',
       badge: '/icon-192.png',
       data: { url: msg.url },
       renotify: !!msg.tag,
