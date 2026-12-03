@@ -13,7 +13,11 @@ if ! npm ci --no-audit --no-fund --loglevel=error; then
   # Uma instalação interrompida deixa pastas pela metade e o npm falha ao apagá-las (ENOTEMPTY).
   # Apaga as dependências (são baixadas de novo; nada do usuário fica nelas) e tenta mais uma vez.
   warn "npm ci falhou; limpando node_modules e tentando de novo…"
-  rm -rf node_modules apps/*/node_modules packages/*/node_modules
+  # Se algo travar a remoção (outro npm rodando, pasta corrompida), move para fora e segue
+  for d in node_modules apps/*/node_modules packages/*/node_modules; do
+    [ -e "$d" ] || continue
+    rm -rf "$d" 2>/dev/null || mv "$d" "$LUNA_ROOT/../.lixo-$(echo "$d" | tr / _)-$(date +%s)" || fail "Não consegui limpar $d."
+  done
   npm ci --no-audit --no-fund --loglevel=error || fail "Não consegui instalar as dependências (npm ci)."
 fi
 # Modelo do reconhecedor de gestos (IA de visão do Google MediaPipe, ~8 MB, roda no aparelho)
