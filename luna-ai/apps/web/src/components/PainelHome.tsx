@@ -294,7 +294,7 @@ export function PainelHome(p: ModernHomeProps) {
   return (
     <div className="pn-home">
       {/* Coluna 1: botão giratório, cenas, lava e seca, falar */}
-      <section className="pn-col pn-left">
+      <section className={`pn-col pn-left${car?.car ? ' has-car' : ''}`}>
         <p className="pn-label">{dialDev ? dialDev.name : 'Brilho'}</p>
         <div
           ref={dialRef}
@@ -339,9 +339,7 @@ export function PainelHome(p: ModernHomeProps) {
               <img src="/carro/carro.svg" alt="" className="pn-car-img" />
               <span className="pn-vac-txt">
                 <b>{car.car.nickname || car.car.model}</b>
-                <small>
-                  {kmText(car.car.km)} · {sinceText(car.car.kmAt)}
-                </small>
+                <small title={`km atualizado ${sinceText(car.car.kmAt)}`}>{kmText(car.car.km)}</small>
                 {carTop && (
                   <em className={carAlert ? (carAlert.level === 'late' ? 'err' : 'warn') : ''}>
                     {carAlert ? `${carShort(carAlert.name)} ${carAlert.level === 'late' ? carAlert.due : `em ${carAlert.due}`}` : `em dia · ${carShort(carTop.name)} em ${carTop.due}`}

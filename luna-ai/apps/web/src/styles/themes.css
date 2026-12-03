@@ -645,6 +645,20 @@ html.painel .m-chip { background: #0d1424; }
 /* Carro: o desenho do carro no lugar da foto do robô; a etiqueta “Carro” só aparece no celular */
 .pn-car-img { width: 64px; height: 40px; flex: none; object-fit: contain; filter: drop-shadow(0 0 1px rgba(165, 243, 252, 0.9)) drop-shadow(0 0 6px rgba(56, 189, 248, 0.35)); }
 .pn-rows .pn-row-car { display: none; }
+/* Com o carro, a coluna da esquerda aperta: giratório um pouco menor e a caixa de areia mais baixa
+   (gato menor ao lado do nome), para caber tudo sem rolar no tablet deitado */
+@media (min-width: 901px), (orientation: landscape) and (min-width: 761px) {
+  .pn-left.has-car .pn-dial { width: min(100%, 196px); margin-top: 8px; }
+  .pn-left.has-car .pn-scenes { margin-top: 16px; gap: 8px; }
+  .pn-left.has-car .pn-vac { padding-top: 8px; padding-bottom: 8px; }
+  .pn-left.has-car .pn-cats { min-height: 112px; }
+  .pn-left.has-car .pn-cs { min-height: 112px; }
+  .pn-left.has-car .pn-cs-emoji { font-size: 46px; left: auto; right: 14px; top: 46%; transform: translateY(-50%); }
+  .pn-left.has-car .pn-cs-info { bottom: 20px; right: 70px; }
+  .pn-left.has-car .pn-cs-info b { font-size: 22px; }
+  .pn-left.has-car .pn-cs-info em { margin-top: 3px; padding: 3px 9px; font-size: 11px; }
+  .pn-left.has-car .pn-cs-dots { bottom: 8px; }
+}
 .pn-cats, .pn-shop { margin-top: 10px; padding: 10px 12px; flex: none; }
 /* Caixa de areia com foto: um gato por vez ocupando o cartão, informações por cima */
 .pn-cats.pn-cats-photo { padding: 0; overflow: hidden; position: relative; }
