@@ -54,6 +54,7 @@ export interface CarStatus {
   kmPerMonth: number;
   items: CarItem[];
   services: CarRecord[];
+  review: boolean;
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 

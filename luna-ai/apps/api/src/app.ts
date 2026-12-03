@@ -215,7 +215,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   cameras.notify = (title, body) => void push.broadcast({ title, body, url: '/cameras', tag: 'camera-alerta' }).catch(() => undefined);
   systems.notify = (title, body, tag) => void push.broadcast({ title, body, url: '/sistemas', tag }).catch(() => undefined);
   // Carro: avisos de manutenção vão para o app “Carro” do celular (se instalado), senão para todos
-  const car = new CarService(dataDir, env.TZ);
+  const car = new CarService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test');
   car.notify = (title, body, tag) => void push.broadcastPreferring('Carro', { title, body, url: '/carro/app', tag }).catch(() => undefined);
   car.changed = () => hub.broadcast({ type: 'car_update' });
   tools.setCar(car);

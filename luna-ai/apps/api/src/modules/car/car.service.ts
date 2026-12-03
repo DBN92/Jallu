@@ -62,6 +62,8 @@ interface Store {
   /** Avisos já mandados (chave → data) */
   sent: Record<string, string>;
   lastRun: string | null;
+  /** Pré-cadastro automático: a tela pede para conferir os dados até o usuário salvar */
+  review?: boolean;
 }
 
 export interface CarItemStatus extends CarItem {
@@ -172,15 +174,25 @@ export class CarService {
     dataDir: string,
     private readonly tz = 'America/Sao_Paulo',
     private readonly now: () => Date = () => new Date(),
+    seed = false,
   ) {
     this.file = join(dataDir, 'car.json');
     this.photoDir = join(dataDir, 'car-notes');
     this.s = { car: null, items: [], services: [], kmLog: [], sent: {}, lastRun: null };
     try {
       if (existsSync(this.file)) this.s = { ...this.s, ...JSON.parse(readFileSync(this.file, 'utf8')) };
+      else if (seed) this.seed();
     } catch {
       /* arquivo corrompido: começa vazio */
     }
+  }
+
+  /** Carro da casa já cadastrado com o plano comum; o usuário confere e ajusta (km, datas) */
+  private seed() {
+    this.s.car = { model: 'Peugeot 2008', year: null, nickname: null, color: 'Cinza grafite', plateEnd: null, uf: null, insurer: null, km: 0, kmAt: this.now().toISOString() };
+    for (const key of ['oil', 'rotation', 'review', 'brakes', 'insurance', 'ipva']) this.s.items.push({ ...PRESETS[key]!, id: newId(), lastKm: null, lastDate: null, dueDate: null, note: null });
+    this.s.review = true;
+    this.save();
   }
 
   private save() {
@@ -219,7 +231,7 @@ export class CarService {
     if (this.s.kmLog.length > 120) this.s.kmLog = this.s.kmLog.slice(-120);
   }
 
-  status(): CarStatus {
+  status(): CarStatus & { review: boolean } {
     const today = this.today();
     const rate = this.kmPerMonth();
     const km = this.s.car?.km ?? null;
@@ -237,6 +249,7 @@ export class CarService {
     const driven = km != null && startKm != null ? km - startKm : 0;
     return {
       car: this.s.car,
+      review: !!this.s.review,
       kmPerMonth: rate,
       items,
       services: [...this.s.services].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 60),
@@ -272,6 +285,7 @@ export class CarService {
         this.s.items.push({ ...p, id: newId(), lastKm: null, lastDate: null, dueDate: key === 'insurance' ? (b.insuranceDue ?? null) : null, note: null });
       }
     }
+    this.s.review = false;
     const ins = this.s.items.find((i) => i.icon === 'shield');
     if (!first && ins && b.insuranceDue !== undefined) ins.dueDate = b.insuranceDue;
     this.save();
