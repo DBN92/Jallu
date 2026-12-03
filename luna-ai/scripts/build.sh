@@ -9,7 +9,13 @@ ulimit -n "$(ulimit -Hn)" 2>/dev/null || ulimit -n 4096 2>/dev/null || true
 info "Limite de arquivos abertos: $(ulimit -n)"
 export PRISMA_HIDE_UPDATE_MESSAGE=1 NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
 info "Instalando dependências (npm ci)…"
-npm ci --no-audit --no-fund --loglevel=error
+if ! npm ci --no-audit --no-fund --loglevel=error; then
+  # Uma instalação interrompida deixa pastas pela metade e o npm falha ao apagá-las (ENOTEMPTY).
+  # Apaga as dependências (são baixadas de novo; nada do usuário fica nelas) e tenta mais uma vez.
+  warn "npm ci falhou; limpando node_modules e tentando de novo…"
+  rm -rf node_modules apps/*/node_modules packages/*/node_modules
+  npm ci --no-audit --no-fund --loglevel=error || fail "Não consegui instalar as dependências (npm ci)."
+fi
 # Modelo do reconhecedor de gestos (IA de visão do Google MediaPipe, ~8 MB, roda no aparelho)
 MODEL="apps/web/public/models/gesture_recognizer.task"
 MODEL_SHA="97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482"
