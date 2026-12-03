@@ -65,6 +65,8 @@ import { widgetRoutes } from './modules/widget/widget.routes';
 import { LitterService } from './modules/litter/litter.service';
 import { litterRoutes } from './modules/litter/litter.routes';
 import { WasherService } from './modules/washer/washer.service';
+import { CarService } from './modules/car/car.service';
+import { carRoutes } from './modules/car/car.routes';
 import { washerRoutes } from './modules/washer/washer.routes';
 import { houseRoutes } from './modules/house/house.routes';
 import { photosRoutes } from './modules/photos/photos.routes';
@@ -212,6 +214,11 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   people.on('update', () => hub.broadcast({ type: 'people_update' }));
   cameras.notify = (title, body) => void push.broadcast({ title, body, url: '/cameras', tag: 'camera-alerta' }).catch(() => undefined);
   systems.notify = (title, body, tag) => void push.broadcast({ title, body, url: '/sistemas', tag }).catch(() => undefined);
+  // Carro: avisos de manutenção vão para o app “Carro” do celular (se instalado), senão para todos
+  const car = new CarService(dataDir, env.TZ);
+  car.notify = (title, body, tag) => void push.broadcastPreferring('Carro', { title, body, url: '/carro/app', tag }).catch(() => undefined);
+  car.changed = () => hub.broadcast({ type: 'car_update' });
+  tools.setCar(car);
   people.notify = (title, body) => void push.broadcast({ title, body, url: '/', tag: 'pessoas' }).catch(() => undefined);
   // Caixa de areia: entidades com cartão próprio (ficam fora da lista de aparelhos)
   const litter = new LitterService(db, ha, actionLogs, env.TZ);
@@ -337,7 +344,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, systems, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, car, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;
@@ -437,6 +444,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(tvRoutes);
   await app.register(litterRoutes);
   await app.register(washerRoutes);
+  await app.register(carRoutes);
   await app.register(houseRoutes);
   await app.register(photosRoutes);
   await app.register(recordingsRoutes);
@@ -475,6 +483,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       app.services.watches.start();
       app.services.litter.start();
       app.services.systems.start();
+      app.services.car.start();
       app.services.files.start();
       app.services.faces.start();
     }
@@ -506,6 +515,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     app.services.siri.stopPrewarm();
     await app.services.directCameras.close();
     app.services.systems.stop();
+    app.services.car.stop();
     app.services.files.stop();
     app.services.faces.stop();
     await db.$disconnect();

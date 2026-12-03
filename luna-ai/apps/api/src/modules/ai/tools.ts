@@ -11,6 +11,7 @@ import type { ServerInfoService } from '../server/server-info.service';
 import type { FilesService } from '../files/files.service';
 import type { SystemsService } from '../systems/systems.service';
 import type { FacesService } from '../faces/faces.service';
+import type { CarService } from '../car/car.service';
 
 export interface ToolContext {
   userId: string;
@@ -166,6 +167,26 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
   {
+    name: 'car_status',
+    description: 'Carro do usuário: quilometragem, próximas manutenções (óleo, pneus, revisão, freios, seguro, IPVA...) com quanto falta, e gastos (total do ano e últimos serviços). Use para “quando é a próxima revisão?”, “quanto gastei com o carro?”.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'car_log',
+    description:
+      'Registra no carro: serviço feito (“troquei o óleo hoje com 32.400 km, deu 280 reais”) e/ou a quilometragem atual (“o carro está com 33 mil km”). Só use quando o usuário CONTAR que fez algo ou informar o km.',
+    parameters: {
+      type: 'object',
+      properties: {
+        done: { type: 'array', items: { type: 'string' }, description: 'O que foi feito, como o usuário falou (ex.: ["óleo"], ["rodízio", "balanceamento"], ["seguro"]). Vazio se só informou o km.' },
+        km: { type: 'number', description: 'Km do painel, se o usuário disse' },
+        date: { type: 'string', description: 'Data AAAA-MM-DD (padrão: hoje)' },
+        cost: { type: 'number', description: 'Valor em reais, se disse' },
+        place: { type: 'string', description: 'Onde fez (oficina), se disse' },
+      },
+    },
+  },
+  {
     name: 'create_automation_draft',
     description:
       'Cria um RASCUNHO de automação (não ativa). O usuário precisa revisar e confirmar na tela Automações. Gatilhos: horário fixo, pôr do sol, nascer do sol, sair/chegar em casa.',
@@ -222,6 +243,10 @@ export class ToolExecutor {
   private server: ServerTools | null = null;
   setServerTools(t: ServerTools) {
     this.server = t;
+  }
+  private car: CarService | null = null;
+  setCar(c: CarService) {
+    this.car = c;
   }
 
   private actor(ctx: ToolContext): Actor {
@@ -452,6 +477,51 @@ export class ToolExecutor {
             summary: r.total ? `${r.total} foto${r.total === 1 ? '' : 's'}${desc ? ` ${desc}` : ''}` : `Nenhuma foto${desc ? ` ${desc}` : ''}`,
             photos: r.photos.map((p) => ({ id: p.id, taken: new Date(p.taken).toISOString(), name: p.name })),
           },
+        };
+      }
+      case 'car_status': {
+        if (!this.car) return { output: { ok: false, erro: 'Carro indisponível.' } };
+        const st = this.car.status();
+        if (!st.car) return { output: { ok: false, erro: 'O carro ainda não foi cadastrado. Diga para abrir a tela Carro e fazer o cadastro.' } };
+        const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+        return {
+          output: {
+            ok: true,
+            carro: st.car.model,
+            km: st.car.km,
+            km_por_mes: st.kmPerMonth,
+            manutencoes: st.items.map((i) => ({
+              item: i.name,
+              situacao: { ok: 'em dia', warn: 'chegando', late: 'atrasado', unknown: 'sem a data/km da última vez' }[i.level],
+              falta: i.level === 'unknown' ? null : i.due,
+              proximo_km: i.nextKm,
+              data: i.nextDate,
+              previsao_pelo_uso: i.estDate,
+            })),
+            gasto_no_ano: brl(st.stats.yearCost),
+            ultimos_servicos: st.services.slice(0, 5).map((r) => ({ data: r.date, o_que: r.names.join(', '), km: r.km, valor: r.cost != null ? brl(r.cost) : null, onde: r.place })),
+          },
+        };
+      }
+      case 'car_log': {
+        if (!this.car) return { output: { ok: false, erro: 'Carro indisponível.' } };
+        if (!this.car.status().car) return { output: { ok: false, erro: 'O carro ainda não foi cadastrado. Diga para abrir a tela Carro e fazer o cadastro.' } };
+        const done = Array.isArray(args.done) ? args.done.map(str).filter(Boolean) : [];
+        const kmArg = typeof args.km === 'number' && Number.isFinite(args.km) && args.km > 0 ? Math.round(args.km) : null;
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(str(args.date)) ? str(args.date) : this.car.today();
+        if (!done.length) {
+          if (kmArg == null) return { output: { ok: false, erro: 'Diga o que foi feito ou o km do painel.' } };
+          const st = this.car.setKm(kmArg);
+          const next = st.items.find((i) => i.level === 'warn' || i.level === 'late');
+          return { output: { ok: true, km: kmArg, proximo: next ? `${next.name}: ${next.due}` : null }, action: { tool: 'car_log', ok: true, summary: `Carro: ${kmArg.toLocaleString('pt-BR')} km` } };
+        }
+        const { found, unknown } = this.car.findItems(done);
+        const cost = typeof args.cost === 'number' && args.cost >= 0 ? Math.round(args.cost * 100) / 100 : null;
+        const r = this.car.addService({ date, km: kmArg, itemIds: found.map((i) => i.id), extra: unknown.length ? unknown.join(', ').slice(0, 60) : null, cost, place: str(args.place).slice(0, 60) || null, note: null });
+        const next = found.map((f) => r.status.items.find((i) => i.id === f.id)).filter(Boolean).map((i) => `${i!.name}: próxima ${i!.nextKm ? `com ${i!.nextKm.toLocaleString('pt-BR')} km` : ''}${i!.nextKm && i!.nextDate ? ' ou ' : ''}${i!.nextDate ? `em ${i!.nextDate}` : ''}`);
+        return {
+          output: { ok: true, registrado: r.record.names, data: date, km: kmArg, valor: cost, proximas: next, aviso: kmArg == null ? 'Sem o km, a próxima por km não foi recalculada: pergunte o km do painel se fizer sentido.' : undefined },
+          action: { tool: 'car_log', ok: true, summary: `Carro: ${r.record.names.join(', ')}${cost != null ? ` · R$ ${cost.toLocaleString('pt-BR')}` : ''}` },
         };
       }
       case 'create_automation_draft': {

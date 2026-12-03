@@ -76,9 +76,21 @@ export class PushService {
     return this.db.pushSubscription.count({ where: { userId } });
   }
 
+  /**
+   * Avisos de um app separado (ex.: “Carro”): se algum aparelho instalou esse app (inscrição com o
+   * rótulo começando por `prefix`), o aviso vai só para ele — sem repetir no app da Luna do mesmo
+   * celular. Sem nenhum, vai para todos.
+   */
+  async broadcastPreferring(prefix: string, msg: PushMessage) {
+    const own = await this.db.pushSubscription.count({ where: { label: { startsWith: prefix } } });
+    return this.broadcast(msg, own ? { labelPrefix: prefix } : {});
+  }
+
   /** Manda para todos os aparelhos da casa (menos o que pediu, se informado). Inscrições vencidas são apagadas. */
-  async broadcast(msg: PushMessage, opts: { exceptEndpoint?: string; userId?: string } = {}) {
-    const subs = await this.db.pushSubscription.findMany({ where: opts.userId ? { userId: opts.userId } : {} });
+  async broadcast(msg: PushMessage, opts: { exceptEndpoint?: string; userId?: string; labelPrefix?: string } = {}) {
+    const subs = await this.db.pushSubscription.findMany({
+      where: { ...(opts.userId ? { userId: opts.userId } : {}), ...(opts.labelPrefix ? { label: { startsWith: opts.labelPrefix } } : {}) },
+    });
     let sent = 0;
     const errors: string[] = [];
     await Promise.all(

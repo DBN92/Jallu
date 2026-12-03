@@ -642,6 +642,9 @@ html.painel .m-chip { background: #0d1424; }
 .pn-vac-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .pn-vac-btns button { padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(125, 211, 252, 0.3); color: #e0f2fe; font-size: 12.5px; font-weight: 600; }
 .pn-vac-btns button:disabled { opacity: 0.5; }
+/* Carro: o desenho do carro no lugar da foto do robô; a etiqueta “Carro” só aparece no celular */
+.pn-car-img { width: 64px; height: 40px; flex: none; object-fit: contain; filter: drop-shadow(0 0 1px rgba(165, 243, 252, 0.9)) drop-shadow(0 0 6px rgba(56, 189, 248, 0.35)); }
+.pn-rows .pn-row-car { display: none; }
 .pn-cats, .pn-shop { margin-top: 10px; padding: 10px 12px; flex: none; }
 /* Caixa de areia com foto: um gato por vez ocupando o cartão, informações por cima */
 .pn-cats.pn-cats-photo { padding: 0; overflow: hidden; position: relative; }
@@ -779,6 +782,7 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
   .pn-sub { grid-column: 2; margin: 0 0 6px; }
   .pn-rows { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .pn-rows .pn-row { width: auto; padding: 6px 11px; border: 1px solid rgba(125, 211, 252, 0.15); border-radius: 999px; font-size: 12.5px; gap: 6px; }
+  .pn-rows .pn-row-car { display: flex; }
   .pn-rows .pn-row-lava, .pn-rows .pn-row-shop, .pn-screen .pn-hours, .pn-screen .pn-days, .pn-screen .pn-shop, .pn-hint, .pn-mid > .pn-label { display: none; }
   .pn-screen .pn-news { flex: none; height: 260px; }
   .pn-wide-only { display: none; }

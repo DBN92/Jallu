@@ -9,6 +9,7 @@ import { useLitter } from '../stores/litter';
 import { usePeople } from '../stores/people';
 import { useWasher } from '../stores/washer';
 import { useLists } from '../stores/lists';
+import { carShort, kmText, sinceText, useCar } from '../stores/car';
 import { normalizeName } from '../lib/houseLinks';
 import { NAV } from './Layout';
 import { MessageList } from './Messages';
@@ -96,6 +97,16 @@ export function PainelHome(p: ModernHomeProps) {
     const t = window.setInterval(load, 60_000);
     return () => window.clearInterval(t);
   }, []);
+  // Carro: cartão na coluna da esquerda (e etiqueta no celular quando algo está chegando)
+  const car = useCar((s) => s.status);
+  useEffect(() => {
+    const load = () => document.visibilityState === 'visible' && void useCar.getState().load();
+    load();
+    const t = window.setInterval(load, 10 * 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const carTop = car?.car ? car.items.find((i) => i.home && i.level !== 'unknown') : undefined;
+  const carAlert = carTop && (carTop.level === 'warn' || carTop.level === 'late') ? carTop : undefined;
   const [dialId, setDialId] = useState<string | null>(readDial);
   const [catsAuto, setCatsAutoState] = useState(readCatsAuto);
   const setCatsAuto = (on: boolean) => {
@@ -322,6 +333,27 @@ export function PainelHome(p: ModernHomeProps) {
           </div>
         )}
         {vacuum?.vacuum && <PainelVacuum device={vacuum} onMsg={flash} />}
+        {car?.car && (
+          <div className="pn-card pn-vac pn-car">
+            <button className="pn-vac-main" onClick={() => navigate('/carro')}>
+              <img src="/carro/carro.svg" alt="" className="pn-car-img" />
+              <span className="pn-vac-txt">
+                <b>{car.car.nickname || car.car.model}</b>
+                <small>
+                  {kmText(car.car.km)} · {sinceText(car.car.kmAt)}
+                </small>
+                {carTop && (
+                  <em className={carAlert ? (carAlert.level === 'late' ? 'err' : 'warn') : ''}>
+                    {carAlert ? `${carShort(carAlert.name)} ${carAlert.level === 'late' ? carAlert.due : `em ${carAlert.due}`}` : `em dia · ${carShort(carTop.name)} em ${carTop.due}`}
+                  </em>
+                )}
+              </span>
+            </button>
+            <span className="pn-vac-btns">
+              <button onClick={() => navigate('/carro?km=1')}>Km</button>
+            </span>
+          </div>
+        )}
         {box && box.cats.length > 0 && (
           <div className="pn-card pn-cats pn-cats-photo">
             <CatSlides cats={box.cats} auto={catsAuto} onToggle={() => setCatsAuto(!catsAuto)} title={`Caixa de areia · hoje ${box.todayCount} ›`} onOpen={() => navigate(`/caixa-de-areia/${box.id}`)} />
@@ -457,6 +489,14 @@ export function PainelHome(p: ModernHomeProps) {
                   {systems.filter((x) => x.state === 'ok' || x.state === 'slow').length} de {systems.length} no ar
                 </b>
               )}
+            </button>
+          )}
+          {carAlert && (
+            <button className="pn-row pn-row-car" onClick={() => navigate('/carro')}>
+              <span>🚗 Carro</span>
+              <b className="warn">
+                {carShort(carAlert.name)} {carAlert.level === 'late' ? carAlert.due : `em ${carAlert.due}`}
+              </b>
             </button>
           )}
           {buy.length > 0 && (
