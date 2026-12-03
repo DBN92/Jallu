@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -470,6 +470,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         else if (path.includes('/assets/')) res.header('Cache-Control', 'public, max-age=31536000, immutable');
       },
     });
+    // App separado do carro: o iPhone grava o nome, o ícone e o endereço de abertura a partir do HTML
+    // que recebe ao “Adicionar à Tela de Início”, então esta página já sai do servidor como “Carro”
+    // (o service worker não a substitui pela da Luna: ver navigateFallbackDenylist).
+    const carHtml = () =>
+      readFileSync(resolve(webDist, 'index.html'), 'utf8')
+        .replace(/<link rel="manifest" href="[^"]*"/, '<link rel="manifest" href="/carro.webmanifest"')
+        .replace(/<link rel="apple-touch-icon" href="[^"]*"/, '<link rel="apple-touch-icon" href="/carro/icon-180.png"')
+        .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*"/, '$1Carro"')
+        .replace(/<title>[^<]*<\/title>/, '<title>Carro</title>');
+    app.get('/carro/app', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(carHtml()));
+    app.get('/carro/app/*', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(carHtml()));
     app.get('/*', (req, reply) => {
       if (req.url.startsWith('/api/') || req.url.startsWith('/ws')) return reply.status(404).send({ error: 'not_found', message: 'Rota não encontrada.' });
       return reply.header('Cache-Control', 'no-cache').sendFile('index.html');

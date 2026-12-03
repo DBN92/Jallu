@@ -109,3 +109,19 @@ describe('Carro: rotas', () => {
     expect((await ctx.inject('DELETE', `/api/car/services/${id}`)).status).toBe(200);
   });
 });
+
+describe('Carro: app separado do iPhone', () => {
+  it('/carro/app sai do servidor com o manifesto, o ícone e o nome do Carro', async () => {
+    ctx = await makeApp({ LUNA_WEB_DIST: join(__dirname, '../../web/dist') });
+    const r = await ctx.app.inject({ method: 'GET', url: '/carro/app' });
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('href="/carro.webmanifest"');
+    expect(r.body).toContain('href="/carro/icon-180.png"');
+    expect(r.body).toContain('content="Carro"');
+    expect(r.body).toContain('<title>Carro</title>');
+    expect(r.body).not.toContain('manifest.webmanifest');
+    const home = await ctx.app.inject({ method: 'GET', url: '/' });
+    expect(home.body).toContain('manifest.webmanifest');
+    expect((await ctx.app.inject({ method: 'GET', url: '/carro.webmanifest' })).json()).toMatchObject({ start_url: '/carro/app', name: 'Carro' });
+  });
+});
