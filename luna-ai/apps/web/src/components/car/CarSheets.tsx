@@ -188,6 +188,7 @@ export function ServiceSheet({ st, preset, onClose }: { st: CarStatus; preset?: 
       <button className="cr-go" disabled={busy || !ok} onClick={save}>
         {busy ? 'Salvando…' : 'Salvar serviço'}
       </button>
+      {!ok && <p className="cr-hint">Marque o que foi feito para salvar.</p>}
       <p className="cr-note">Os itens marcados recomeçam a contar a partir desta data e deste km.</p>
     </Sheet>
   );
