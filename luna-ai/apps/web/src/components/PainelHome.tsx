@@ -23,6 +23,7 @@ import { NewsCard } from './NewsCard';
 import { fanLabel } from './VacuumCard';
 import type { ModernHomeProps } from './ModernHome';
 import { LiveBackground } from '../backgrounds/LiveBackground';
+import { useSettings } from '../stores/settings';
 
 const SCENE_ICON: Record<TvSceneIcon, typeof Film> = { film: Film, moon: Moon, sun: Sun, off: PowerOff, bed: Bed, spark: Sparkles };
 const DIAL_KEY = 'luna.painel.dial';
@@ -288,12 +289,14 @@ export function PainelHome(p: ModernHomeProps) {
   const days = (p.weather?.daily ?? []).slice(0, 4);
   const nextHours = (p.weather?.hourly ?? []).filter((h) => h.time.slice(0, 13) > hourKey).slice(0, 5);
 
+  // Vidro fosco nos botões: só com fundo animado ligado e sem “Reduzir animações”
+  const glass = useSettings((s) => s.liveBg !== 'off' && s.liveBgGlass && !s.calmMotion);
   const chatOpen = p.hasChat || p.state !== 'idle';
   const listening = p.micActive || p.state === 'listening' || p.state === 'speaking';
   const angle = (value / 100) * ARC;
 
   return (
-    <div className="pn-home">
+    <div className={`pn-home${glass ? ' pn-glass' : ''}`}>
       <LiveBackground weatherCode={p.weather?.current.weatherCode} isDay={p.weather?.current.isDay} />
       {/* Coluna 1: botão giratório, cenas, lava e seca, falar */}
       <section className={`pn-col pn-left${car?.car ? ' has-car' : ''}`}>

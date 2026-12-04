@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Check, CloudSun, Power } from 'lucide-react';
+import { Toggle } from '../components/ui';
 import { useSettings } from '../stores/settings';
 import { LIVE_BGS, type LiveBgChoice, type LiveBgId } from './catalog';
 
@@ -10,6 +11,9 @@ export function LiveBgSettings() {
   const strength = useSettings((s) => s.liveBgStrength);
   const setStrength = useSettings((s) => s.setLiveBgStrength);
   const theme = useSettings((s) => s.theme);
+  const glass = useSettings((s) => s.liveBgGlass);
+  const setGlass = useSettings((s) => s.setLiveBgGlass);
+  const calm = useSettings((s) => s.calmMotion);
   const Tile = ({ id, name, hint, children }: { id: LiveBgChoice; name: string; hint: string; children: React.ReactNode }) => {
     const on = choice === id;
     return (
@@ -68,6 +72,15 @@ export function LiveBgSettings() {
               </button>
             ))}
           </div>
+        </div>
+      )}
+      {choice !== 'off' && (
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm text-white">Vidro nos botões</p>
+            <p className="text-xs text-white/45">{calm ? 'Desligado enquanto “Reduzir animações” estiver ligado.' : 'O fundo aparece embaçado atrás dos botões. Desligue se o aparelho ficar lento.'}</p>
+          </div>
+          <Toggle label="Vidro nos botões" checked={glass} onChange={setGlass} />
         </div>
       )}
     </div>

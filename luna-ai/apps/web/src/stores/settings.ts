@@ -67,6 +67,8 @@ interface SettingsState {
   /** Fundo animado da tela inicial (tema Painel) neste aparelho */
   liveBg: LiveBgChoice;
   liveBgStrength: LiveBgStrength;
+  /** Vidro fosco nos botões quando há fundo animado */
+  liveBgGlass: boolean;
   load: () => Promise<void>;
   update: (patch: SettingsUpdate) => Promise<void>;
   setHome: (home: { name: string; latitude: number; longitude: number } | null) => Promise<void>;
@@ -87,6 +89,7 @@ interface SettingsState {
   setCalmMotion: (v: boolean) => void;
   setLiveBg: (v: LiveBgChoice) => void;
   setLiveBgStrength: (v: LiveBgStrength) => void;
+  setLiveBgGlass: (v: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>((set) => ({
@@ -108,6 +111,7 @@ export const useSettings = create<SettingsState>((set) => ({
   calmMotion: readLocal<boolean>('luna.calmMotion', false),
   liveBg: ((v) => (isLiveBgChoice(v) ? v : 'off'))(readLocal<unknown>('luna.liveBg', 'off')),
   liveBgStrength: readLocal<LiveBgStrength>('luna.liveBgStrength', 'suave') === 'forte' ? 'forte' : 'suave',
+  liveBgGlass: readLocal<boolean>('luna.liveBgGlass', true),
   load: async () => set({ settings: await api<SettingsDto>('/api/settings') }),
   update: async (patch) => set({ settings: await api<SettingsDto>('/api/settings', { method: 'PATCH', body: patch }) }),
   setHome: async (home) =>
@@ -158,6 +162,10 @@ export const useSettings = create<SettingsState>((set) => ({
   setLiveBgStrength: (liveBgStrength) => {
     writeLocal('luna.liveBgStrength', liveBgStrength);
     set({ liveBgStrength });
+  },
+  setLiveBgGlass: (liveBgGlass) => {
+    writeLocal('luna.liveBgGlass', liveBgGlass);
+    set({ liveBgGlass });
   },
   setGestureSensitivity: (gestureSensitivity) => {
     writeLocal('luna.gestureSensitivity', gestureSensitivity);

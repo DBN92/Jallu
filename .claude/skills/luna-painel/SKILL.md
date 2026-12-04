@@ -67,7 +67,8 @@ Módulo em `apps/web/src/backgrounds/`: `catalog.ts` (lista e “conforme o temp
 (desenhos em canvas, carregado só quando ligado), `LiveBackground.tsx` (camada `.live-bg`,
 primeiro filho de `.pn-home`) e `LiveBgSettings.tsx` (Ajustes › Tema). Escolha por aparelho em
 `luna.liveBg` / `luna.liveBgStrength`. Fundo novo: entrada em `LIVE_BGS` + função em `BUILDERS`,
-desenhando em resolução baixa e respeitando `still` (Reduzir animações).
+desenhando em resolução baixa e respeitando `still` (Reduzir animações). Vidro fosco nos
+botões: classe `.pn-glass` na `.pn-home`, só com fundo ligado, `luna.liveBgGlass` e sem Reduzir animações.
 
 ## Armadilhas do iPhone (já aconteceram)
 
