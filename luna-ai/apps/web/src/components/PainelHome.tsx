@@ -192,6 +192,28 @@ export function PainelHome(p: ModernHomeProps) {
     d.v = Math.max(0, Math.min(100, d.v + (delta / ARC) * 100));
     setDragValue(Math.round(d.v));
   };
+  // No celular a tela rola (touch-action: pan-y no botão), mas girar sempre tem movimento vertical e o
+  // iPhone cancelava o giro para rolar. Dedo que começa na borda do botão gira (bloqueia a rolagem);
+  // no miolo, arrastar continua rolando a tela e o toque liga/desliga.
+  useEffect(() => {
+    const el = dialRef.current;
+    if (!el) return;
+    let grab = false;
+    const start = (e: TouchEvent) => {
+      const t = e.touches[0];
+      const r = el.getBoundingClientRect();
+      grab = !!t && Math.hypot(t.clientX - (r.left + r.width / 2), t.clientY - (r.top + r.height / 2)) > r.width * 0.22;
+    };
+    const move = (e: TouchEvent) => {
+      if (grab && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+    };
+  }, []);
   const dialUp = async () => {
     const d = dialDrag.current;
     dialDrag.current = null;
