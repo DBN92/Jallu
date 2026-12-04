@@ -45,6 +45,22 @@ linhas `rgba(125,211,252,.12–.25)`, aviso `#fcd34d`, atrasado `#fca5a5`. Fonte
 - Tela inicial do tablet sem rolagem: widget novo cabe na coluna (ver `.pn-left.has-car`).
 - Textos curtos; o que não cabe ganha reticências, nunca quebra o layout.
 
+## Animações do React Bits
+
+Configurado em `apps/web/components.json` (registro `@react-bits`). Para usar um componente:
+
+```
+cd luna-ai/apps/web && npx shadcn@latest add @react-bits/<Nome>-TS-TW --dry-run   # confere antes
+cd luna-ai/apps/web && npx shadcn@latest add @react-bits/<Nome>-TS-TW
+```
+
+- Sempre a variante `-TS-TW`. O arquivo vai para `src/components/bits/`; adaptar às cores do
+  Painel (sem violeta, sem gradiente colorido).
+- Só com pedido e prévia aprovada. Cada componente pode trazer dependências (gsap, motion,
+  three): conferir o tamanho e carregar sob demanda (`lazy`) se for pesado.
+- O tablet A9+ e a Fire TV são fracos: animação curta, nada rodando em loop na tela inicial,
+  e respeitar `html.calm-motion` e `prefers-reduced-motion`.
+
 ## Armadilhas do iPhone (já aconteceram)
 
 - **Janela por baixo da barra:** janelas sempre com `createPortal(..., document.body)`.

@@ -25,6 +25,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: '@luna/shared/types', replacement: fileURLToPath(new URL('../../packages/shared/src/types/index.ts', import.meta.url)) },
+      // Componentes do React Bits (instalados com o shadcn) usam “@/…” = src/
+      { find: /^@\//, replacement: fileURLToPath(new URL('./src/', import.meta.url)) },
       { find: '@luna/shared', replacement: fileURLToPath(new URL('../../packages/shared/src/index.ts', import.meta.url)) },
     ],
   },
