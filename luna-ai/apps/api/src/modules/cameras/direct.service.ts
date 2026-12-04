@@ -56,14 +56,39 @@ const parseZone = (z: string | null): Zone | null => {
 
 type Row = { id: string; name: string; url: string; username: string | null; password: string | null; transport: string; onvifPort: number | null; gestureZone: string | null };
 
+/** O que quem chama precisa da sessão: só a foto, o vídeo ao vivo (HLS) ou os quadros de gestos */
+type Need = 'snap' | 'hls' | 'gesture';
+/** Saídas opcionais do ffmpeg (a foto de 1/s é sempre gerada) */
+interface Outputs {
+  hls: boolean;
+  gesture: boolean;
+}
+
 interface Session {
   /** Tempo sem uso até desligar */
   idleMs: number;
   proc: ChildProcess;
   dir: string;
+  /** Último uso de qualquer saída */
   lastUsed: number;
+  /** Saídas ligadas neste ffmpeg e quando cada uma foi usada por último */
+  out: Outputs;
+  hlsUsed: number;
+  gestureUsed: number;
+  /** Encerrada de propósito para reabrir com outras saídas (não conta como falha) */
+  replaced: boolean;
+  closed: Promise<void>;
   stderr: string[];
   exited: boolean;
+}
+
+const has = (s: Session, need: Need) => need === 'snap' || s.out[need];
+
+function touch(s: Session, need: Need) {
+  const now = Date.now();
+  s.lastUsed = now;
+  if (need === 'hls') s.hlsUsed = now;
+  if (need === 'gesture') s.gestureUsed = now;
 }
 
 /** Monta a URL com usuário/senha codificados (a senha pode ter *, @, # …). */
@@ -132,8 +157,11 @@ interface Source {
 
 /**
  * Câmeras lidas pela própria Luna, sem o Home Assistant (ex.: Yoosee H.265 por UDP, que o HA não processa).
- * Um único ffmpeg por câmera, ligado só enquanto alguém assiste: converte para H.264 (HLS, toca em
- * iPhone/Android/Fire TV) e grava uma foto por segundo. Desliga sozinho após 45 s sem uso.
+ * Um único ffmpeg por câmera (uma só conexão: as Yoosee aceitam poucas), que grava uma foto por segundo e
+ * liga só as saídas em uso: vídeo H.264 (HLS, toca em iPhone/Android/Fire TV) enquanto alguém assiste e
+ * quadros de gestos enquanto são analisados. Codificar H.264 é o que mais pesa na CPU, então quem só pede
+ * fotos (painéis, a cada poucos segundos) não liga o vídeo. Ao pedir uma saída desligada, ou quando uma
+ * saída fica 45 s sem uso, o ffmpeg reabre com as saídas certas; sem uso nenhum, desliga.
  */
 export class DirectCamerasService {
   private sessions = new Map<string, Session>();
@@ -376,15 +404,40 @@ export class DirectCamerasService {
 
   /* ---------------- sessões de vídeo ---------------- */
 
-  private async ensure(entityId: string): Promise<Session> {
-    const cur = this.sessions.get(entityId);
-    if (cur && !cur.exited) {
-      cur.lastUsed = Date.now();
-      return cur;
+  /** Sessão com a saída pedida ligada (abre, ou reabre somando a saída às que já estão em uso). */
+  private async ensure(entityId: string, need: Need): Promise<Session> {
+    for (;;) {
+      const pending = this.starting.get(entityId);
+      if (pending) {
+        await pending.catch(() => undefined);
+        continue;
+      }
+      const cur = this.sessions.get(entityId);
+      const live = cur && !cur.exited ? cur : undefined;
+      if (live && has(live, need)) {
+        touch(live, need);
+        return live;
+      }
+      const s = await this.reopen(entityId, {
+        hls: need === 'hls' || !!live?.out.hls,
+        gesture: need === 'gesture' || !!live?.out.gesture,
+      });
+      touch(s, need);
+      return s;
     }
-    const pending = this.starting.get(entityId);
-    if (pending) return pending;
-    const p = this.start(entityId).finally(() => this.starting.delete(entityId));
+  }
+
+  /** Encerra o ffmpeg atual da câmera (se houver) e abre outro com estas saídas. */
+  private reopen(entityId: string, out: Outputs): Promise<Session> {
+    const old = this.sessions.get(entityId);
+    const p = (async () => {
+      if (old) {
+        old.replaced = true;
+        await this.stop(entityId);
+        await old.closed;
+      }
+      return this.start(entityId, out);
+    })().finally(() => this.starting.delete(entityId));
     this.starting.set(entityId, p);
     return p;
   }
@@ -396,7 +449,7 @@ export class DirectCamerasService {
     return this.input(src.url, src.tcp || r.transport === 'tcp' ? 'tcp' : 'udp');
   }
 
-  private async start(entityId: string): Promise<Session> {
+  private async start(entityId: string, out: Outputs): Promise<Session> {
     const ff = this.ffmpegPath();
     if (!ff) throw new AppError(503, 'ffmpeg não está instalado no servidor. Rode: sudo bash scripts/ffmpeg-setup.sh', 'no_ffmpeg');
     const r = await this.row(entityId);
@@ -413,21 +466,41 @@ export class DirectCamerasService {
       '-loglevel',
       'error',
       ...this.input(url, src.tcp || r.transport === 'tcp' ? 'tcp' : 'udp'),
-      // Vídeo H.264 leve (toca em tudo); 10 quadros/s, largura até 960 px
-      '-map', '0:v:0', '-an',
-      '-vf', `fps=10,${scale}`,
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
-      '-g', '10', '-keyint_min', '10', '-sc_threshold', '0', '-b:v', '1200k', '-maxrate', '1600k', '-bufsize', '3200k',
-      // trechos de 1 s: o vídeo começa a tocar mais cedo
-      '-f', 'hls', '-hls_time', '1', '-hls_list_size', '6', '-hls_flags', 'delete_segments+omit_endlist+independent_segments',
-      '-hls_segment_filename', join(dir, 'seg%05d.ts'), join(dir, 'index.m3u8'),
+      // Vídeo H.264 leve (toca em tudo); 10 quadros/s, largura até 960 px — só enquanto alguém assiste
+      ...(out.hls
+        ? [
+            '-map', '0:v:0', '-an',
+            '-vf', `fps=10,${scale}`,
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
+            '-g', '10', '-keyint_min', '10', '-sc_threshold', '0', '-b:v', '1200k', '-maxrate', '1600k', '-bufsize', '3200k',
+            // trechos de 1 s: o vídeo começa a tocar mais cedo
+            '-f', 'hls', '-hls_time', '1', '-hls_list_size', '6', '-hls_flags', 'delete_segments+omit_endlist+independent_segments',
+            '-hls_segment_filename', join(dir, 'seg%05d.ts'), join(dir, 'index.m3u8'),
+          ]
+        : []),
       // Foto atual, 1 por segundo
       '-map', '0:v:0', '-vf', `fps=1,${scale}`, '-q:v', '6', '-f', 'image2', '-update', '1', join(dir, 'latest.jpg'),
-      // Quadros para gestos: 4 por segundo, só a área escolhida, até 1280 px (a mão fica maior)
-      '-map', '0:v:0', '-vf', `fps=4,${zoneCrop(parseZone(r.gestureZone))}scale='min(1280,iw)':-2`, '-q:v', '5', '-f', 'image2', '-update', '1', join(dir, 'gesture.jpg'),
+      // Quadros para gestos: 4 por segundo, só a área escolhida, até 1280 px (a mão fica maior) — só enquanto analisados
+      ...(out.gesture
+        ? ['-map', '0:v:0', '-vf', `fps=4,${zoneCrop(parseZone(r.gestureZone))}scale='min(1280,iw)':-2`, '-q:v', '5', '-f', 'image2', '-update', '1', join(dir, 'gesture.jpg')]
+        : []),
     ];
     const proc = spawn(ff, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-    const s: Session = { idleMs: src.tuya ? IDLE_TUYA_MS : IDLE_MS, proc, dir, lastUsed: Date.now(), stderr: [], exited: false };
+    let closed!: () => void;
+    const now = Date.now();
+    const s: Session = {
+      idleMs: src.tuya ? IDLE_TUYA_MS : IDLE_MS,
+      proc,
+      dir,
+      lastUsed: now,
+      out,
+      hlsUsed: now,
+      gestureUsed: now,
+      replaced: false,
+      closed: new Promise((r) => (closed = r)),
+      stderr: [],
+      exited: false,
+    };
     proc.stderr!.on('data', (d: Buffer) => {
       s.stderr.push(...d.toString().split('\n').filter(Boolean));
       if (s.stderr.length > 30) s.stderr.splice(0, s.stderr.length - 30);
@@ -436,15 +509,24 @@ export class DirectCamerasService {
       s.exited = true;
       if (this.sessions.get(entityId) === s) this.sessions.delete(entityId);
       // Nuvem Tuya sem nenhuma imagem neste formato: a próxima tentativa (automática) usa o outro
-      if (src.tuya && !existsSync(join(dir, 'latest.jpg'))) {
+      if (src.tuya && !s.replaced && !existsSync(join(dir, 'latest.jpg'))) {
         const list = this.kindsFn();
         const next = list[(list.indexOf(src.tuya.kind) + 1) % list.length] ?? src.tuya.kind;
         this.tuyaKind.set(src.tuya.id, next);
         console.warn(`[câmera Tuya] ${src.tuya.kind.toUpperCase()} sem imagem; próxima tentativa em ${next.toUpperCase()}: ${redact(s.stderr.slice(-4).join(' | '))}`);
       }
       void rm(dir, { recursive: true, force: true });
+      closed();
     });
-    proc.on('error', (e) => s.stderr.push(e.message));
+    proc.on('error', (e) => {
+      s.stderr.push(e.message);
+      // ffmpeg não chegou a abrir: não haverá 'close'
+      if (proc.pid === undefined) {
+        s.exited = true;
+        if (this.sessions.get(entityId) === s) this.sessions.delete(entityId);
+        closed();
+      }
+    });
     this.sessions.set(entityId, s);
     return s;
   }
@@ -462,13 +544,25 @@ export class DirectCamerasService {
       await new Promise((r) => setTimeout(r, 250));
     }
     // Sem nada em tempo hábil: encerra para tentar do zero na próxima vez
-    await this.stop(entityId);
+    if (this.sessions.get(entityId) === s) await this.stop(entityId);
     throw new AppError(504, 'A câmera não enviou imagem a tempo. Confira o endereço, a senha e o protocolo (UDP/TCP) em Ajustes › Câmeras diretas.', 'camera_timeout');
   }
 
+  /** Espera o arquivo da saída pedida; se a sessão foi reaberta com outras saídas no meio, tenta na nova. */
+  private async sessionFile(entityId: string, need: Need, name: string, ms: number): Promise<string> {
+    for (let attempt = 0; ; attempt++) {
+      const s = await this.ensure(entityId, need);
+      try {
+        return await this.waitFile(entityId, s, name, ms);
+      } catch (e) {
+        if (s.replaced && attempt < 2) continue;
+        throw e;
+      }
+    }
+  }
+
   async snapshot(entityId: string): Promise<Response> {
-    const s = await this.ensure(entityId);
-    const file = await this.waitFile(entityId, s, 'latest.jpg', 25_000);
+    const file = await this.sessionFile(entityId, 'snap', 'latest.jpg', 25_000);
     const body = await readFile(file);
     return new Response(body, { status: 200, headers: { 'content-type': 'image/jpeg' } });
   }
@@ -509,8 +603,7 @@ export class DirectCamerasService {
 
   /** Quadro atual para análise de gestos (área recortada). */
   async gestureFrame(entityId: string): Promise<Response> {
-    const s = await this.ensure(entityId);
-    const file = await this.waitFile(entityId, s, 'gesture.jpg', 25_000);
+    const file = await this.sessionFile(entityId, 'gesture', 'gesture.jpg', 25_000);
     return new Response(await readFile(file), { status: 200, headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } });
   }
 
@@ -525,16 +618,15 @@ export class DirectCamerasService {
   }
 
   async startStream(entityId: string): Promise<{ url: string; token: string }> {
-    const s = await this.ensure(entityId);
-    await this.waitFile(entityId, s, 'index.m3u8', 30_000);
+    await this.sessionFile(entityId, 'hls', 'index.m3u8', 30_000);
     return { url: 'index.m3u8', token: entityId };
   }
 
   /** Arquivo do HLS da sessão (playlist ou segmento). */
   async hlsFile(entityId: string, path: string): Promise<Response> {
     const s = this.sessions.get(entityId);
-    if (!s || s.exited || !SEGMENT_RE.test(path)) throw new AppError(404, 'Sessão de vídeo expirada.', 'hls_expired');
-    s.lastUsed = Date.now();
+    if (!s || s.exited || !s.out.hls || !SEGMENT_RE.test(path)) throw new AppError(404, 'Sessão de vídeo expirada.', 'hls_expired');
+    touch(s, 'hls');
     const body = await readFile(join(s.dir, path)).catch(() => null);
     if (!body) throw new AppError(404, 'Trecho de vídeo indisponível.', 'hls_missing');
     return new Response(body, { status: 200, headers: { 'content-type': path.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp2t' } });
@@ -561,7 +653,16 @@ export class DirectCamerasService {
 
   private sweep() {
     const now = Date.now();
-    for (const [id, s] of this.sessions) if (now - s.lastUsed > s.idleMs) void this.stop(id);
+    for (const [id, s] of this.sessions) {
+      if (this.starting.has(id)) continue;
+      if (now - s.lastUsed > s.idleMs) {
+        void this.stop(id);
+        continue;
+      }
+      // Ainda em uso, mas alguma saída cara parou de ser pedida: reabre sem ela
+      const out: Outputs = { hls: s.out.hls && now - s.hlsUsed <= s.idleMs, gesture: s.out.gesture && now - s.gestureUsed <= s.idleMs };
+      if (out.hls !== s.out.hls || out.gesture !== s.out.gesture) void this.reopen(id, out).catch(() => undefined);
+    }
   }
 
   /** Encerra tudo (desligamento do servidor). */
