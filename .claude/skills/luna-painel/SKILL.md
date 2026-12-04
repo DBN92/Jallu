@@ -61,6 +61,14 @@ cd luna-ai/apps/web && npx shadcn@latest add @react-bits/<Nome>-TS-TW
 - O tablet A9+ e a Fire TV são fracos: animação curta, nada rodando em loop na tela inicial,
   e respeitar `html.calm-motion` e `prefers-reduced-motion`.
 
+## Fundos animados
+
+Módulo em `apps/web/src/backgrounds/`: `catalog.ts` (lista e “conforme o tempo”), `engines.ts`
+(desenhos em canvas, carregado só quando ligado), `LiveBackground.tsx` (camada `.live-bg`,
+primeiro filho de `.pn-home`) e `LiveBgSettings.tsx` (Ajustes › Tema). Escolha por aparelho em
+`luna.liveBg` / `luna.liveBgStrength`. Fundo novo: entrada em `LIVE_BGS` + função em `BUILDERS`,
+desenhando em resolução baixa e respeitando `still` (Reduzir animações).
+
 ## Armadilhas do iPhone (já aconteceram)
 
 - **Janela por baixo da barra:** janelas sempre com `createPortal(..., document.body)`.

@@ -22,6 +22,7 @@ import { RobotImage } from './RobotImage';
 import { NewsCard } from './NewsCard';
 import { fanLabel } from './VacuumCard';
 import type { ModernHomeProps } from './ModernHome';
+import { LiveBackground } from '../backgrounds/LiveBackground';
 
 const SCENE_ICON: Record<TvSceneIcon, typeof Film> = { film: Film, moon: Moon, sun: Sun, off: PowerOff, bed: Bed, spark: Sparkles };
 const DIAL_KEY = 'luna.painel.dial';
@@ -293,6 +294,7 @@ export function PainelHome(p: ModernHomeProps) {
 
   return (
     <div className="pn-home">
+      <LiveBackground weatherCode={p.weather?.current.weatherCode} isDay={p.weather?.current.isDay} />
       {/* Coluna 1: botão giratório, cenas, lava e seca, falar */}
       <section className={`pn-col pn-left${car?.car ? ' has-car' : ''}`}>
         <p className="pn-label">{dialDev ? dialDev.name : 'Brilho'}</p>

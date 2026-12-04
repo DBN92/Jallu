@@ -22,6 +22,7 @@ import { SystemsSettings } from '../components/SystemsSettings';
 import { ServerFilesSettings } from '../components/ServerFilesSettings';
 import { FacesSettings } from '../components/FacesSettings';
 import { ThemePicker } from '../components/ThemePicker';
+import { LiveBgSettings } from '../backgrounds/LiveBgSettings';
 import { PhotoAlbumSettings } from '../components/PhotoAlbumSettings';
 import { PresenceSettings } from '../components/PresenceSettings';
 import { PushSettings } from '../components/PushSettings';
@@ -342,6 +343,7 @@ export default function SettingsPage() {
 
       <Section title="Tema">
         <ThemePicker />
+        <LiveBgSettings />
         <CalmMotionToggle />
       </Section>
 
