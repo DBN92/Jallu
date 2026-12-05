@@ -187,6 +187,24 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
   {
+    name: 'car_fuel',
+    description:
+      'Registra um abastecimento do carro (“abasteci 40 litros, 248 reais, com 32.900 km”, “coloquei 200 de etanol”). Só use quando o usuário CONTAR que abasteceu. Precisa de dois entre litros, valor total e preço por litro.',
+    parameters: {
+      type: 'object',
+      properties: {
+        liters: { type: 'number', description: 'Litros, se disse' },
+        total: { type: 'number', description: 'Valor total em reais, se disse' },
+        price: { type: 'number', description: 'Preço por litro em reais, se disse' },
+        fuel: { type: 'string', enum: ['gasolina', 'etanol', 'diesel', 'gnv'], description: 'Combustível (padrão: o do último abastecimento)' },
+        km: { type: 'number', description: 'Km do painel, se disse' },
+        full: { type: 'boolean', description: 'Completou o tanque? Padrão true; false se disse que colocou só um pouco/um valor fixo sem encher' },
+        place: { type: 'string', description: 'Posto, se disse' },
+        date: { type: 'string', description: 'Data AAAA-MM-DD (padrão: hoje)' },
+      },
+    },
+  },
+  {
     name: 'create_automation_draft',
     description:
       'Cria um RASCUNHO de automação (não ativa). O usuário precisa revisar e confirmar na tela Automações. Gatilhos: horário fixo, pôr do sol, nascer do sol, sair/chegar em casa.',
@@ -499,6 +517,16 @@ export class ToolExecutor {
               previsao_pelo_uso: i.estDate,
             })),
             gasto_no_ano: brl(st.stats.yearCost),
+            consumo: st.fuel.fills.length
+              ? {
+                  media_km_l: st.fuel.avgKmL,
+                  ultimo_tanque_km_l: st.fuel.lastKmL,
+                  combustivel_no_mes: brl(st.fuel.monthCost),
+                  custo_por_km: st.fuel.costPerKm != null ? brl(st.fuel.costPerKm) : null,
+                  etanol_compensa_ate: st.fuel.ethanolMax != null ? brl(st.fuel.ethanolMax) : null,
+                  ultimos_abastecimentos: st.fuel.fills.slice(0, 4).map((f) => ({ data: f.date, litros: f.liters, combustivel: f.fuel, total: brl(f.total), preco_litro: brl(f.price), km: f.km, km_l: f.kmL, posto: f.place })),
+                }
+              : 'nenhum abastecimento registrado',
             ultimos_servicos: st.services.slice(0, 5).map((r) => ({ data: r.date, o_que: r.names.join(', '), km: r.km, valor: r.cost != null ? brl(r.cost) : null, onde: r.place })),
           },
         };
@@ -523,6 +551,43 @@ export class ToolExecutor {
           output: { ok: true, registrado: r.record.names, data: date, km: kmArg, valor: cost, proximas: next, aviso: kmArg == null ? 'Sem o km, a próxima por km não foi recalculada: pergunte o km do painel se fizer sentido.' : undefined },
           action: { tool: 'car_log', ok: true, summary: `Carro: ${r.record.names.join(', ')}${cost != null ? ` · R$ ${cost.toLocaleString('pt-BR')}` : ''}` },
         };
+      }
+      case 'car_fuel': {
+        if (!this.car) return { output: { ok: false, erro: 'Carro indisponível.' } };
+        const st0 = this.car.status();
+        if (!st0.car) return { output: { ok: false, erro: 'O carro ainda não foi cadastrado. Diga para abrir a tela Carro e fazer o cadastro.' } };
+        const pos = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+        const fuel = (['gasolina', 'etanol', 'diesel', 'gnv'] as const).find((f) => f === str(args.fuel)) ?? st0.fuel.fills[0]?.fuel ?? 'gasolina';
+        const kmF = pos(args.km) != null ? Math.round(pos(args.km)!) : null;
+        try {
+          const r = this.car.addFuel({
+            date: /^\d{4}-\d{2}-\d{2}$/.test(str(args.date)) ? str(args.date) : this.car.today(),
+            km: kmF,
+            liters: pos(args.liters),
+            total: pos(args.total),
+            price: pos(args.price),
+            fuel,
+            full: args.full !== false,
+            place: str(args.place).slice(0, 60) || null,
+          });
+          const v = r.status.fuel.fills.find((f) => f.id === r.record.id);
+          const brl = (n: number) => `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          return {
+            output: {
+              ok: true,
+              litros: r.record.liters,
+              total: brl(r.record.total),
+              preco_litro: brl(r.record.price),
+              combustivel: fuel,
+              consumo_deste_tanque_km_l: v?.kmL ?? null,
+              media_km_l: r.status.fuel.avgKmL,
+              aviso: kmF == null ? 'Sem o km do painel não dá para calcular o consumo: pergunte o km se fizer sentido.' : undefined,
+            },
+            action: { tool: 'car_fuel', ok: true, summary: `Carro: abastecimento ${r.record.liters.toLocaleString('pt-BR')} L · ${brl(r.record.total)}` },
+          };
+        } catch (e) {
+          return { output: { ok: false, erro: e instanceof Error ? e.message : 'Não consegui registrar.' } };
+        }
       }
       case 'create_automation_draft': {
         const names = Array.isArray(args.devices) ? args.devices.map(str).filter(Boolean) : [];

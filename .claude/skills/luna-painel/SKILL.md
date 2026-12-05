@@ -61,6 +61,12 @@ cd luna-ai/apps/web && npx shadcn@latest add @react-bits/<Nome>-TS-TW
 - O tablet A9+ e a Fire TV são fracos: animação curta, nada rodando em loop na tela inicial,
   e respeitar `html.calm-motion` e `prefers-reduced-motion`.
 
+## Leitura de fotos pela IA
+
+Única foto que sai do servidor: o visor da bomba (Carro › Abastecer), lido pela Groq
+(`GROQ_VISION_MODEL`, `modules/car/car.reader.ts`), sem guardar nada lá. Rostos e fotos da família
+nunca saem. Leitura sempre preenche o formulário para o usuário conferir; nunca salva sozinha.
+
 ## Fundos animados
 
 Módulo em `apps/web/src/backgrounds/`: `catalog.ts` (lista e “conforme o tempo”), `engines.ts`

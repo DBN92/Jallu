@@ -67,6 +67,7 @@ import { litterRoutes } from './modules/litter/litter.routes';
 import { WasherService } from './modules/washer/washer.service';
 import { CarService } from './modules/car/car.service';
 import { carRoutes } from './modules/car/car.routes';
+import { readPump } from './modules/car/car.reader';
 import { washerRoutes } from './modules/washer/washer.routes';
 import { houseRoutes } from './modules/house/house.routes';
 import { photosRoutes } from './modules/photos/photos.routes';
@@ -218,6 +219,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   const car = new CarService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test');
   car.notify = (title, body, tag) => void push.broadcastPreferring('Carro', { title, body, url: '/carro/app', tag, icon: '/carro/icon-192.png' }).catch(() => undefined);
   car.changed = () => hub.broadcast({ type: 'car_update' });
+  car.readPump = (jpeg) => readPump(jpeg, { baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_VISION_MODEL, fetch: deps.fetch?.openai });
   tools.setCar(car);
   people.notify = (title, body) => void push.broadcast({ title, body, url: '/', tag: 'pessoas' }).catch(() => undefined);
   // Caixa de areia: entidades com cartão próprio (ficam fora da lista de aparelhos)

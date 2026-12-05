@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { badRequest, notFound } from '../../lib/errors';
+import { completeFill, fuelStats, type CarFuelRecord, type CarFuelStats, type FuelKind } from './car.fuel';
 
 export type CarIcon = 'droplet' | 'disc' | 'wrench' | 'brake' | 'battery' | 'shield' | 'file' | 'filter' | 'wind' | 'belt' | 'car';
 export type CarMode = 'both' | 'km' | 'date';
@@ -58,6 +59,8 @@ interface Store {
   car: CarInfo | null;
   items: CarItem[];
   services: CarServiceRecord[];
+  /** Abastecimentos (mais recentes no fim) */
+  fuel: CarFuelRecord[];
   kmLog: { d: string; km: number }[];
   /** Avisos já mandados (chave → data) */
   sent: Record<string, string>;
@@ -85,6 +88,7 @@ export interface CarStatus {
   kmPerMonth: number;
   items: CarItemStatus[];
   services: CarServiceRecord[];
+  fuel: CarFuelStats;
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 
@@ -167,6 +171,10 @@ export class CarService {
   private timer: NodeJS.Timeout | null = null;
   /** Aviso no celular (ligado no app.ts ao push) */
   notify: (title: string, body: string, tag: string) => void = () => {};
+  /** Lê a foto do visor da bomba (ligado no app.ts à Groq) */
+  readPump: (jpeg: Buffer) => Promise<{ liters: number | null; total: number | null; price: number | null; fuel: FuelKind | null }> = async () => {
+    throw badRequest('Leitura de foto indisponível.');
+  };
   /** Algo mudou (atualiza as telas abertas) */
   changed: () => void = () => {};
 
@@ -178,7 +186,7 @@ export class CarService {
   ) {
     this.file = join(dataDir, 'car.json');
     this.photoDir = join(dataDir, 'car-notes');
-    this.s = { car: null, items: [], services: [], kmLog: [], sent: {}, lastRun: null };
+    this.s = { car: null, items: [], services: [], fuel: [], kmLog: [], sent: {}, lastRun: null };
     try {
       if (existsSync(this.file)) this.s = { ...this.s, ...JSON.parse(readFileSync(this.file, 'utf8')) };
       else if (seed) this.seed();
@@ -253,6 +261,7 @@ export class CarService {
       kmPerMonth: rate,
       items,
       services: [...this.s.services].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 60),
+      fuel: fuelStats(this.s.fuel, today),
       stats: {
         year,
         yearCost: Math.round(yearCost * 100) / 100,
@@ -365,13 +374,15 @@ export class CarService {
   savePhoto(id: string, buf: Buffer) {
     const rec = this.s.services.find((r) => r.id === id);
     if (!rec) throw notFound('Serviço não encontrado.');
-    if (buf.length < 500 || buf.length > 4 * 1024 * 1024) throw badRequest('A foto precisa ter até 4 MB.');
-    if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) throw badRequest('Envie a foto em JPEG.');
-    mkdirSync(this.photoDir, { recursive: true });
-    writeFileSync(this.photoFile(id), buf, { mode: 0o600 });
+    this.writePhoto(id, buf);
     rec.photo = true;
     this.save();
     return this.status();
+  }
+  private writePhoto(id: string, buf: Buffer) {
+    checkJpeg(buf);
+    mkdirSync(this.photoDir, { recursive: true });
+    writeFileSync(this.photoFile(id), buf, { mode: 0o600 });
   }
   async photo(id: string) {
     try {
@@ -379,6 +390,53 @@ export class CarService {
     } catch {
       throw notFound('Este serviço não tem foto da nota.');
     }
+  }
+
+  /**
+   * Abastecimento: entra no consumo e no gasto; o km do painel (se veio) também atualiza o carro.
+   * Dois de litros/total/preço bastam: o terceiro sai da conta.
+   */
+  addFuel(b: { date: string; km: number | null; liters: number | null; total: number | null; price?: number | null; fuel: FuelKind; full: boolean; place: string | null }) {
+    if (!this.s.car) throw badRequest('Cadastre o carro primeiro.');
+    if (!DATE_RE.test(b.date) || b.date > addDays(this.today(), 1)) throw badRequest('Data inválida.');
+    const { liters, total, price } = completeFill({ liters: b.liters, total: b.total, price: b.price ?? null });
+    if (!liters || !total || !price) throw badRequest('Informe pelo menos dois: litros, total ou preço por litro.');
+    if (price < 1 || price > 20) throw badRequest('O preço por litro ficou fora do normal; confira os números.');
+    if (b.km != null) {
+      const before = this.s.fuel.filter((f) => f.km != null && f.date <= b.date).sort((x, y) => y.km! - x.km!)[0];
+      if (before && b.km < before.km!) throw badRequest(`O km está menor que o do abastecimento de ${brDate(before.date)} (${fmtKm(before.km!)}).`);
+      this.logKm(b.date, b.km);
+      if (b.km > this.s.car.km) {
+        this.s.car.km = b.km;
+        this.s.car.kmAt = this.now().toISOString();
+      }
+    }
+    const rec: CarFuelRecord = { id: newId(), date: b.date, km: b.km, liters, total, price, fuel: b.fuel, full: b.full, place: b.place, photo: false };
+    this.s.fuel.push(rec);
+    if (this.s.fuel.length > 600) this.s.fuel = this.s.fuel.slice(-600);
+    this.save();
+    return { record: rec, status: this.status() };
+  }
+
+  removeFuel(id: string) {
+    this.s.fuel = this.s.fuel.filter((f) => f.id !== id);
+    rmSync(this.photoFile(id), { force: true });
+    this.save();
+    return this.status();
+  }
+
+  saveFuelPhoto(id: string, buf: Buffer) {
+    const rec = this.s.fuel.find((f) => f.id === id);
+    if (!rec) throw notFound('Abastecimento não encontrado.');
+    this.writePhoto(id, buf);
+    rec.photo = true;
+    this.save();
+    return this.status();
+  }
+
+  async fuelPhoto(id: string) {
+    if (!this.s.fuel.some((f) => f.id === id && f.photo)) throw notFound('Este abastecimento não tem foto.');
+    return readFile(this.photoFile(id));
   }
 
   /** Acha itens pelo nome falado (“óleo”, “pneu”, “seguro”) — para a Luna */
@@ -452,6 +510,12 @@ export class CarService {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
+}
+
+/** Foto do app: JPEG de até 4 MB */
+export function checkJpeg(buf: Buffer) {
+  if (buf.length < 500 || buf.length > 4 * 1024 * 1024) throw badRequest('A foto precisa ter até 4 MB.');
+  if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) throw badRequest('Envie a foto em JPEG.');
 }
 
 function firstDate(it: CarItemStatus): string {

@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../../middleware/auth';
 import { AppError } from '../../lib/errors';
-import { PRESETS } from './car.service';
+import { checkJpeg, PRESETS } from './car.service';
+import { FUEL_KINDS } from './car.fuel';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.');
 const text = (max: number) =>
@@ -68,6 +69,18 @@ const serviceBody = z.object({
   note: text(300),
 });
 
+const money = (max: number) => z.number().positive().max(max).nullable().optional().transform((v) => v ?? null);
+const fuelBody = z.object({
+  date,
+  km: km.nullable().optional().transform((v) => v ?? null),
+  liters: money(300),
+  total: money(5000),
+  price: money(20),
+  fuel: z.enum(FUEL_KINDS as [string, ...string[]]).transform((v) => v as (typeof FUEL_KINDS)[number]),
+  full: z.boolean(),
+  place: text(60),
+});
+
 /** Carro: situação, cadastro, km, plano de manutenção e serviços feitos (todos da casa). */
 export async function carRoutes(app: FastifyInstance) {
   const { car } = app.services;
@@ -96,5 +109,30 @@ export async function carRoutes(app: FastifyInstance) {
   app.get('/api/car/services/:id/photo', { preHandler: requireAuth }, async (req, reply) => {
     const buf = await car.photo(id.parse(req.params).id);
     return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=86400').send(buf);
+  });
+
+  // Abastecimentos
+  app.post('/api/car/fuel', { preHandler: requireAuth }, async (req) => {
+    const r = car.addFuel(fuelBody.parse(req.body));
+    return { ...r.status, created: r.record.id };
+  });
+  app.delete('/api/car/fuel/:id', { preHandler: requireAuth }, async (req) => car.removeFuel(id.parse(req.params).id));
+  app.post('/api/car/fuel/:id/photo', { preHandler: requireAuth }, async (req) => {
+    const { id: fid } = id.parse(req.params);
+    const file = await req.file();
+    if (!file) throw new AppError(400, 'Nenhuma foto enviada.', 'no_photo');
+    return car.saveFuelPhoto(fid, await file.toBuffer());
+  });
+  app.get('/api/car/fuel/:id/photo', { preHandler: requireAuth }, async (req, reply) => {
+    const buf = await car.fuelPhoto(id.parse(req.params).id);
+    return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=86400').send(buf);
+  });
+  // Lê a foto do visor da bomba (não guarda nada: a foto só fica salva se o abastecimento for salvo)
+  app.post('/api/car/fuel/read', { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const file = await req.file();
+    if (!file) throw new AppError(400, 'Nenhuma foto enviada.', 'no_photo');
+    const buf = await file.toBuffer();
+    checkJpeg(buf);
+    return car.readPump(buf);
   });
 }

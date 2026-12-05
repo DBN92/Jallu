@@ -61,6 +61,8 @@ const envSchema = z.object({
   GROQ_API_KEY: z.string().default(''),
   GROQ_MODEL: z.string().default('openai/gpt-oss-20b'),
   GROQ_TRANSCRIBE_MODEL: z.string().default('whisper-large-v3'),
+  /** Modelo de visão para ler a foto do visor da bomba (carro › abastecer) */
+  GROQ_VISION_MODEL: z.string().default('meta-llama/llama-4-scout-17b-16e-instruct'),
   GROQ_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
 
   LUNA_AI_MODE: z.enum(['local', 'cloud', 'hybrid']).default('hybrid'),
