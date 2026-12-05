@@ -1058,3 +1058,11 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .cr-tip { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 4px; font-size: 12.5px; color: rgba(203, 213, 225, 0.9); line-height: 1.4; }
 .cr-tip svg { flex: none; color: #a5f3fc; margin-top: 1px; }
 .cr-tip b { color: #e0f2fe; }
+/* Carro com o fundo animado e o vidro da tela inicial (Ajustes › Tema) */
+.live-bg.fix { position: fixed; }
+.cr-app > .cr-app-body, .cr-app > .cr-bar-app { position: relative; z-index: 1; }
+.cr-glass :is(.cr-card, .cr-met) {
+  background: linear-gradient(160deg, rgba(186, 230, 253, 0.1), rgba(15, 30, 52, 0.28)); border-color: rgba(165, 243, 252, 0.18);
+  -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.14), 0 6px 18px rgba(0, 0, 0, 0.18); }
+.cr-glass :is(.cr-btn, .cr-fmets span) { background: rgba(186, 230, 253, 0.07); border-color: rgba(165, 243, 252, 0.2); }
+.cr-glass .cr-bar-app { background: rgba(7, 11, 20, 0.45); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }

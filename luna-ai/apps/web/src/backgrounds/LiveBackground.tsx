@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useSettings } from '../stores/settings';
+import { useWeather } from '../hooks/useWeather';
 import { liveBgForWeather, type LiveBgId } from './catalog';
 
 /**
@@ -7,7 +8,7 @@ import { liveBgForWeather, type LiveBgId } from './catalog';
  * sem pegar toques (os cartões continuam respondendo normalmente). Os desenhos só são baixados
  * quando algum fundo está ligado neste aparelho.
  */
-export function LiveBackground({ weatherCode, isDay, preview }: { weatherCode?: number; isDay?: boolean; preview?: LiveBgId }) {
+export function LiveBackground({ weatherCode, isDay, preview, fixed }: { weatherCode?: number; isDay?: boolean; preview?: LiveBgId; fixed?: boolean }) {
   const choice = useSettings((s) => s.liveBg);
   const strength = useSettings((s) => s.liveBgStrength);
   const calm = useSettings((s) => s.calmMotion);
@@ -44,5 +45,21 @@ export function LiveBackground({ weatherCode, isDay, preview }: { weatherCode?: 
   }, [id, calm]);
 
   if (!id) return null;
-  return <div ref={ref} className={`live-bg ${strength}`} aria-hidden="true" />;
+  return <div ref={ref} className={`live-bg ${strength}${fixed ? ' fix' : ''}`} aria-hidden="true" />;
+}
+
+/** Vidro fosco nos cartões: só com fundo animado ligado, a chave ligada e sem “Reduzir animações” */
+export const useLiveGlass = () => useSettings((s) => s.liveBg !== 'off' && s.liveBgGlass && !s.calmMotion);
+
+/**
+ * O mesmo fundo da tela inicial em outras telas (Carro): busca o tempo só no modo “Conforme o tempo”.
+ * Fica preso à tela (não rola junto) e atrás do conteúdo.
+ */
+export function PageLiveBackground() {
+  const auto = useSettings((s) => s.liveBg === 'auto');
+  return auto ? <WeatherLiveBackground /> : <LiveBackground fixed />;
+}
+function WeatherLiveBackground() {
+  const { data } = useWeather('home');
+  return <LiveBackground fixed weatherCode={data?.current.weatherCode} isDay={data?.current.isDay} />;
 }

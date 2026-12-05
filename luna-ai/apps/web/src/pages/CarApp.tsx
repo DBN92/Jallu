@@ -6,6 +6,7 @@ import { currentEndpoint, enablePush, pushSupport } from '../lib/push';
 import { useCar } from '../stores/car';
 import { CarView, type CarSection } from '../components/car/CarView';
 import { Sheet } from '../components/car/CarSheets';
+import { PageLiveBackground, useLiveGlass } from '../backgrounds/LiveBackground';
 
 /**
  * App separado do carro (“Carro” na tela de início do iPhone): abre direto no carro, com ícone
@@ -15,6 +16,7 @@ export default function CarApp() {
   const [tab, setTab] = useState<Exclude<CarSection, 'all'>>('home');
   const [talk, setTalk] = useState(false);
   const st = useCar((s) => s.status);
+  const glass = useLiveGlass();
   useCarManifest();
 
   const TABS = [
@@ -24,7 +26,8 @@ export default function CarApp() {
   ] as const;
   const c = st?.car;
   return (
-    <div className="cr-app">
+    <div className={`cr-app${glass ? ' cr-glass' : ''}`}>
+      <PageLiveBackground />
       <div className="cr-app-body">
         <div className="cr-head">
           <div>
