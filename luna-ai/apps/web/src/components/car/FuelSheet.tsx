@@ -28,6 +28,8 @@ export function FuelSheet({ st, onClose }: { st: CarStatus; onClose: () => void 
   const [fuel, setFuel] = useState<FuelKind>(last?.fuel ?? 'gasolina');
   const [km, setKm] = useState('');
   const [full, setFull] = useState(true);
+  // A ideia é só tirar os números da foto; guardar a imagem é opcional
+  const [keep, setKeep] = useState(false);
   const [place, setPlace] = useState(last?.place ?? '');
   const [date, setDate] = useState(todayIso());
   const { busy, err, run } = useSave();
@@ -77,7 +79,7 @@ export function FuelSheet({ st, onClose }: { st: CarStatus; onClose: () => void 
     run(async () => {
       const body = { date, km: K, liters: fL, total: fT, fuel, full, place: place.trim() || null };
       let s = await api<CarStatus & { created?: string }>('/api/car/fuel', { body });
-      if (file && s.created) {
+      if (file && keep && s.created) {
         const form = new FormData();
         form.append('photo', await toJpeg(file), 'bomba.jpg');
         s = await api<CarStatus>(`/api/car/fuel/${s.created}/photo`, { form });
@@ -91,8 +93,8 @@ export function FuelSheet({ st, onClose }: { st: CarStatus; onClose: () => void 
         <label className="cr-shot">
           <Camera size={26} />
           <b>Fotografar o visor da bomba</b>
-          <span>Eu leio os litros, o total e o preço por litro</span>
-          <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void pick(e.target.files?.[0] ?? null)} />
+          <span>Abre a câmera; eu leio os litros, o total e o preço por litro</span>
+          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => void pick(e.target.files?.[0] ?? null)} />
         </label>
       ) : (
         <div className="cr-thumb">
@@ -103,13 +105,22 @@ export function FuelSheet({ st, onClose }: { st: CarStatus; onClose: () => void 
             </span>
           ) : (
             <label className="cr-retake">
-              Trocar foto
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => void pick(e.target.files?.[0] ?? null)} />
+              Tirar outra
+              <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => void pick(e.target.files?.[0] ?? null)} />
             </label>
           )}
         </div>
       )}
       {read && <p className={read.startsWith('Li ') ? 'cr-readok' : 'cr-hint'}>{read}</p>}
+      {shot && !reading && (
+        <button className={`cr-full${keep ? ' on' : ''}`} onClick={() => setKeep(!keep)} aria-pressed={keep}>
+          <span className="cr-box">{keep ? '✓' : ''}</span>
+          <span>
+            <b>Guardar a foto</b>
+            <small>{keep ? 'A foto fica salva com o abastecimento, no servidor da casa' : 'Desmarcado: só os números são salvos e a foto é descartada'}</small>
+          </span>
+        </button>
+      )}
 
       <div className="cr-g2" style={{ marginTop: 4 }}>
         <div>
