@@ -5,7 +5,7 @@ import { useSettings } from '../stores/settings';
 import { LIVE_BGS, type LiveBgChoice, type LiveBgId } from './catalog';
 
 /** Ajustes › Tema: fundo animado da tela inicial (fica salvo neste aparelho). */
-export function LiveBgSettings() {
+export function LiveBgSettings({ inCarApp }: { inCarApp?: boolean } = {}) {
   const choice = useSettings((s) => s.liveBg);
   const setChoice = useSettings((s) => s.setLiveBg);
   const strength = useSettings((s) => s.liveBgStrength);
@@ -38,13 +38,19 @@ export function LiveBgSettings() {
     );
   };
   return (
-    <div className="border-t border-white/5 px-4 py-3">
+    <div className={inCarApp ? '' : 'border-t border-white/5 px-4 py-3'}>
       <p className="text-sm text-white">Fundo animado</p>
       <p className="text-xs text-white/45">
-        Movimento atrás dos cartões da tela inicial, no tema Painel. Fica salvo só neste aparelho.
-        {theme !== 'painel' && <span className="text-amber-200/80"> Escolha o tema Painel acima para ver.</span>}
+        {inCarApp ? (
+          'Movimento atrás dos cartões do app do Carro. Fica salvo só neste app.'
+        ) : (
+          <>
+            Movimento atrás dos cartões da tela inicial, no tema Painel. Fica salvo só neste aparelho.
+            {theme !== 'painel' && <span className="text-amber-200/80"> Escolha o tema Painel acima para ver.</span>}
+          </>
+        )}
       </p>
-      <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className={`mt-3 grid grid-cols-2 gap-2.5 ${inCarApp ? '' : 'sm:grid-cols-4'}`}>
         <Tile id="off" name="Desligado" hint="fundo parado">
           <div className="grid h-full place-items-center text-white/30">
             <Power className="h-6 w-6" />

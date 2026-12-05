@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, ClipboardList, History, Home, MessageCircle } from 'lucide-react';
+import { Bell, ClipboardList, History, Home, MessageCircle, Sparkles } from 'lucide-react';
 import type { ChatResponse } from '@luna/shared/types';
 import { api, errorMessage } from '../services/api';
 import { currentEndpoint, enablePush, pushSupport } from '../lib/push';
@@ -7,6 +7,7 @@ import { useCar } from '../stores/car';
 import { CarView, type CarSection } from '../components/car/CarView';
 import { Sheet } from '../components/car/CarSheets';
 import { PageLiveBackground, useLiveGlass } from '../backgrounds/LiveBackground';
+import { LiveBgSettings } from '../backgrounds/LiveBgSettings';
 
 /**
  * App separado do carro (“Carro” na tela de início do iPhone): abre direto no carro, com ícone
@@ -15,6 +16,7 @@ import { PageLiveBackground, useLiveGlass } from '../backgrounds/LiveBackground'
 export default function CarApp() {
   const [tab, setTab] = useState<Exclude<CarSection, 'all'>>('home');
   const [talk, setTalk] = useState(false);
+  const [look, setLook] = useState(false);
   const st = useCar((s) => s.status);
   const glass = useLiveGlass();
   useCarManifest();
@@ -34,6 +36,10 @@ export default function CarApp() {
             <h1>{tab === 'home' ? (c?.nickname ?? 'Carro') : tab === 'plan' ? 'Plano' : 'Histórico'}</h1>
             <p>{tab === 'home' ? (c ? c.model : 'Manutenção, km e gastos') : tab === 'plan' ? 'O que vence e quando' : 'Serviços e gastos'}</p>
           </div>
+          {/* Cada app da tela de início do iPhone guarda os próprios ajustes: o fundo se escolhe aqui */}
+          <button className="cr-x" onClick={() => setLook(true)} aria-label="Fundo animado">
+            <Sparkles size={17} />
+          </button>
         </div>
         <PushAsk />
         <CarView key={tab} section={tab} />
@@ -53,6 +59,11 @@ export default function CarApp() {
         </div>
       </nav>
       {talk && <TalkSheet onClose={() => setTalk(false)} />}
+      {look && (
+        <Sheet title="Fundo" onClose={() => setLook(false)}>
+          <LiveBgSettings inCarApp />
+        </Sheet>
+      )}
     </div>
   );
 }
