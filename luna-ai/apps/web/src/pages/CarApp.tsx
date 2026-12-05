@@ -8,6 +8,7 @@ import { CarView, type CarSection } from '../components/car/CarView';
 import { Sheet } from '../components/car/CarSheets';
 import { PageLiveBackground, useLiveGlass } from '../backgrounds/LiveBackground';
 import { LiveBgSettings } from '../backgrounds/LiveBgSettings';
+import { InstallGuide } from '../components/car/CarInstall';
 
 /**
  * App separado do carro (“Carro” na tela de início do iPhone): abre direto no carro, com ícone
@@ -41,6 +42,7 @@ export default function CarApp() {
             <Sparkles size={17} />
           </button>
         </div>
+        <InstallGuide />
         <PushAsk />
         <CarView key={tab} section={tab} />
       </div>

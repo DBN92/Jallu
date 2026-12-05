@@ -1066,3 +1066,13 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
   -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.14), 0 6px 18px rgba(0, 0, 0, 0.18); }
 .cr-glass :is(.cr-btn, .cr-fmets span) { background: rgba(186, 230, 253, 0.07); border-color: rgba(165, 243, 252, 0.2); }
 .cr-glass .cr-bar-app { background: rgba(7, 11, 20, 0.45); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
+/* Instalar o app do Carro */
+.cr-qr { display: flex; gap: 14px; align-items: center; margin-top: 14px; }
+.cr-qr > span { flex: none; width: 150px; height: 150px; border-radius: 14px; overflow: hidden; background: #e0f2fe; }
+.cr-qr > span svg { width: 100%; height: 100%; display: block; }
+.cr-qr b { color: #e0f2fe; font-size: 14px; }
+.cr-qr p { font-size: 12.5px; color: rgba(148, 163, 184, 0.95); margin-top: 4px; line-height: 1.45; }
+.cr-install { margin-bottom: 12px; border-color: rgba(165, 243, 252, 0.4); }
+.cr-install ol { list-style: decimal; padding-left: 20px; font-size: 14px; color: #cbd5e1; display: grid; gap: 8px; }
+.cr-install li svg { display: inline; vertical-align: -3px; color: #a5f3fc; }
+.cr-install b { color: #e0f2fe; }

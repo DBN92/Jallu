@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installViewportFix } from './lib/viewport';
+import './lib/install';
 import './styles/index.css';
 import './styles/themes.css';
 import { applyCalmMotion, applyTheme } from './lib/theme';
