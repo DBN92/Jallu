@@ -49,12 +49,38 @@ export interface CarRecord {
   note: string | null;
   photo: boolean;
 }
+export type FuelKind = 'gasolina' | 'etanol' | 'diesel' | 'gnv';
+export interface CarFuel {
+  id: string;
+  date: string;
+  km: number | null;
+  liters: number;
+  total: number;
+  price: number;
+  fuel: FuelKind;
+  full: boolean;
+  place: string | null;
+  photo: boolean;
+  /** consumo do tanque que este abastecimento fechou (tanque cheio até tanque cheio) */
+  kmL: number | null;
+}
+export interface CarFuelStats {
+  fills: CarFuel[];
+  avgKmL: number | null;
+  lastKmL: number | null;
+  monthCost: number;
+  costPerKm: number | null;
+  /** até quanto o etanol compensa, pelo seu consumo (ou pela regra dos 70%) */
+  ethanolMax: number | null;
+  ethanolRatio: number;
+}
 export interface CarStatus {
   car: CarInfo | null;
   kmPerMonth: number;
   items: CarItem[];
   services: CarRecord[];
   review: boolean;
+  fuel?: CarFuelStats;
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 
@@ -97,3 +123,13 @@ export function carShort(name: string) {
   if (n.includes('freio')) return 'freios';
   return n.length > 18 ? `${n.slice(0, 17)}…` : n;
 }
+
+export const FUELS: { id: FuelKind; name: string }[] = [
+  { id: 'gasolina', name: 'Gasolina' },
+  { id: 'etanol', name: 'Etanol' },
+  { id: 'diesel', name: 'Diesel' },
+  { id: 'gnv', name: 'GNV' },
+];
+export const fuelName = (f: FuelKind) => FUELS.find((x) => x.id === f)?.name ?? f;
+/** 11.84 → "11,8" */
+export const dec1 = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });

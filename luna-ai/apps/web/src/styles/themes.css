@@ -1030,3 +1030,31 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .cr-g2 > div { overflow: hidden; }
 .cr-chips + .cr-g2, .cr-chips + input + .cr-g2 { margin-top: 4px; }
 .cr-hint { font-size: 12px; color: rgba(253, 230, 138, 0.85); text-align: center; margin-top: 8px; }
+/* Carro · abastecimento */
+.cr-shot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 14px; border-radius: 16px; border: 1.5px dashed rgba(165, 243, 252, 0.4); background: rgba(165, 243, 252, 0.05); color: #a5f3fc; cursor: pointer; text-align: center; }
+.cr-shot b { color: #e0f2fe; font-size: 15px; margin-top: 4px; }
+.cr-shot span { font-size: 12.5px; color: rgba(148, 163, 184, 0.95); }
+.cr-thumb { position: relative; border-radius: 14px; overflow: hidden; height: 150px; background: #070b14; }
+.cr-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.cr-reading, .cr-retake { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: rgba(7, 11, 20, 0.75); color: #a5f3fc; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); cursor: pointer; }
+.cr-reading svg { animation: cr-scan 1.2s ease-in-out infinite; }
+@keyframes cr-scan { 50% { opacity: 0.35; } }
+.cr-readok { font-size: 12.5px; color: #a5f3fc; margin-top: 8px; }
+.cr-full { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 11px 13px; border-radius: 14px; border: 1px solid rgba(125, 211, 252, 0.15); text-align: left; }
+.cr-full.on { border-color: rgba(125, 211, 252, 0.45); background: rgba(125, 211, 252, 0.08); }
+.cr-full b { display: block; font-size: 14px; color: #e0f2fe; }
+.cr-full small { display: block; font-size: 11.5px; color: rgba(148, 163, 184, 0.95); }
+.cr-box { flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; border: 1.5px solid rgba(165, 243, 252, 0.5); color: #070b14; font-weight: 800; font-size: 13px; }
+.cr-full.on .cr-box { background: #a5f3fc; border-color: #a5f3fc; }
+.cr-kml { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; }
+.cr-kml b { display: block; font-size: 30px; font-weight: 300; letter-spacing: -0.02em; color: #e0f2fe; line-height: 1.1; }
+.cr-kml b em { font-style: normal; font-size: 14px; color: rgba(203, 213, 225, 0.7); margin-left: 4px; }
+.cr-kml span { font-size: 12px; color: rgba(148, 163, 184, 0.95); }
+.cr-spark { display: flex; align-items: flex-end; gap: 4px; height: 44px; flex: 0 1 140px; min-width: 0; }
+.cr-spark i { flex: 1; max-width: 12px; border-radius: 3px; background: linear-gradient(#a5f3fc, rgba(56, 189, 248, 0.5)); }
+.cr-fmets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.cr-fmets span { border: 1px solid rgba(125, 211, 252, 0.12); border-radius: 12px; padding: 8px 10px; font-size: 14px; color: #e0f2fe; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr-fmets small { display: block; font-size: 11px; color: rgba(148, 163, 184, 0.95); }
+.cr-tip { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 4px; font-size: 12.5px; color: rgba(203, 213, 225, 0.9); line-height: 1.4; }
+.cr-tip svg { flex: none; color: #a5f3fc; margin-top: 1px; }
+.cr-tip b { color: #e0f2fe; }

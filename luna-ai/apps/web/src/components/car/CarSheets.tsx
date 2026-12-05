@@ -5,23 +5,23 @@ import { api, errorMessage } from '../../services/api';
 import { brl, kmText, useCar, type CarIcon, type CarItem, type CarRecord, type CarStatus } from '../../stores/car';
 import { CarGlyph } from './CarGlyph';
 
-const todayIso = () => {
+export const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 /** "12.500" / "12500 km" → 12500 */
-const num = (s: string) => {
+export const num = (s: string) => {
   const n = Number(s.replace(/[^\d]/g, ''));
   return s.trim() && Number.isFinite(n) ? n : null;
 };
 /** "150,90" → 150.9 */
-const money = (s: string) => {
+export const money = (s: string) => {
   const t = s.replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
   const n = Number(t);
   return t && Number.isFinite(n) ? n : null;
 };
 /** Foto do celular → JPEG de até 1600 px (cabe no limite de 4 MB e fica legível) */
-async function toJpeg(file: File): Promise<Blob> {
+export async function toJpeg(file: File): Promise<Blob> {
   const img = await createImageBitmap(file);
   const k = Math.min(1, 1600 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
@@ -35,13 +35,13 @@ async function photoForm(file: File) {
   f.append('photo', await toJpeg(file), 'nota.jpg');
   return f;
 }
-const thousands = (n: number | null | undefined) => (n || n === 0 ? n.toLocaleString('pt-BR') : '');
+export const thousands = (n: number | null | undefined) => (n || n === 0 ? n.toLocaleString('pt-BR') : '');
 
 /**
  * Data mostrada como 03/12/2026. O campo de data do iPhone fica invisível por cima (abre o seletor
  * do próprio iPhone ao tocar), porque o desenho dele não respeita a largura da coluna.
  */
-function DateField({ value, onChange, max }: { value: string; onChange: (v: string) => void; max?: string }) {
+export function DateField({ value, onChange, max }: { value: string; onChange: (v: string) => void; max?: string }) {
   return (
     <label className="cr-inp cr-date">
       <span className={value ? '' : 'cr-ph'}>{value ? value.split('-').reverse().join('/') : 'escolher'}</span>
@@ -87,7 +87,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** Salva e devolve a situação nova para a tela (o servidor responde sempre com o status completo) */
-function useSave() {
+export function useSave() {
   const set = useCar((s) => s.set);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

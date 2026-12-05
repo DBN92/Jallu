@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Camera, ClipboardList, Gauge, Plus, Wrench } from 'lucide-react';
-import { brl, carShort, kmText, sinceText, useCar, type CarItem, type CarRecord, type CarStatus } from '../../stores/car';
+import { AlertTriangle, Camera, Fuel, Gauge, Plus, Wrench } from 'lucide-react';
+import { brl, carShort, kmText, sinceText, useCar, type CarFuel, type CarItem, type CarRecord, type CarStatus } from '../../stores/car';
 import { CarGlyph } from './CarGlyph';
+import { FuelCard, FuelRecordSheet, FuelSheet } from './FuelSheet';
 import { CarInfoSheet, ItemSheet, KmSheet, PhotoSheet, RecordSheet, ServiceSheet } from './CarSheets';
 
 type Open =
@@ -11,6 +12,8 @@ type Open =
   | { k: 'info' }
   | { k: 'item'; item: CarItem | null }
   | { k: 'record'; rec: CarRecord }
+  | { k: 'fuel' }
+  | { k: 'fuelRec'; rec: CarFuel }
   | null;
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -54,7 +57,10 @@ export function CarView({ section = 'all', startKm = false }: { section?: CarSec
       )}
       {all ? (
         <div className="cr-grid">
-          <CarCard st={st} setOpen={setOpen} />
+          <div style={{ minWidth: 0, display: 'grid', gap: 14 }}>
+            <CarCard st={st} setOpen={setOpen} />
+            <FuelCard st={st} onAdd={() => setOpen({ k: 'fuel' })} onOpen={(rec) => setOpen({ k: 'fuelRec', rec })} />
+          </div>
           <div style={{ minWidth: 0 }}>
             <Metrics st={st} setOpen={setOpen} />
             <div className="cr-two">
@@ -67,6 +73,7 @@ export function CarView({ section = 'all', startKm = false }: { section?: CarSec
         <div className="cr-grid">
           <CarCard st={st} setOpen={setOpen} />
           <Metrics st={st} setOpen={setOpen} />
+          <FuelCard st={st} onAdd={() => setOpen({ k: 'fuel' })} onOpen={(rec) => setOpen({ k: 'fuelRec', rec })} limit={2} />
           <Plan st={st} setOpen={setOpen} limit={3} />
         </div>
       ) : section === 'plan' ? (
@@ -80,6 +87,8 @@ export function CarView({ section = 'all', startKm = false }: { section?: CarSec
       {open?.k === 'info' && <CarInfoSheet st={st} onClose={close} />}
       {open?.k === 'item' && <ItemSheet item={open.item} onClose={close} />}
       {open?.k === 'record' && <RecordSheet rec={open.rec} onClose={close} />}
+      {open?.k === 'fuel' && <FuelSheet st={st} onClose={close} />}
+      {open?.k === 'fuelRec' && <FuelRecordSheet rec={open.rec} onClose={close} />}
     </>
   );
 }
@@ -108,6 +117,10 @@ function CarCard({ st, setOpen }: P) {
           <Gauge size={16} />
           Atualizar km
         </button>
+        <button className="cr-btn" onClick={() => setOpen({ k: 'fuel' })}>
+          <Fuel size={16} />
+          Abastecer
+        </button>
         <button className="cr-btn" onClick={() => setOpen({ k: 'service' })}>
           <Wrench size={16} />
           Registrar serviço
@@ -116,10 +129,7 @@ function CarCard({ st, setOpen }: P) {
           <Camera size={16} />
           Foto da nota
         </button>
-        <button className="cr-btn" onClick={() => setOpen({ k: 'item', item: null })}>
-          <ClipboardList size={16} />
-          Novo item
-        </button>
+
       </div>
     </div>
   );
