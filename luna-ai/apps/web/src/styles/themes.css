@@ -1147,3 +1147,7 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .lz-cam .cr-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lz-cam-st { color: #a5f3fc; flex: none; letter-spacing: .08em; }
 .lz-cam-v { overflow: hidden; border-radius: 12px; background: #04070d; }
+.lz-g3.lz-g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lz-sizebtn { display: inline-block; margin-top: 4px; color: #a5f3fc; font-size: 13px; font-weight: 600; }
+.lz-grow .lz-edit { flex: 1; min-width: 0; text-align: left; color: inherit; }
+.lz-avg { display: block; margin-top: 2px; font-size: 12px; color: rgba(148, 163, 184, 0.85); }

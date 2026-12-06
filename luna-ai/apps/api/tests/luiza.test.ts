@@ -90,6 +90,25 @@ describe('Luiza: gestação e depois do nascimento', () => {
     expect(st.vaccines.find((v) => v.id === two.id)!.level).toBe('done');
   });
 
+  it('peso e tamanho: ultrassom na gestação e correção das medidas', () => {
+    const now = clock();
+    const s = new LuizaService(tmp(), 'America/Sao_Paulo', now, { due: '2027-01-27' });
+    let st = s.setEstimate({ date: '2026-12-04', weight: 1.85, length: 43 });
+    expect(st.gestation!.estimate).toMatchObject({ weight: 1.85, length: 43, weeks: 32, days: 2 });
+    expect(() => s.setEstimate({ date: '2026-12-04', weight: null, length: null })).toThrow();
+    st = s.setEstimate(null);
+    expect(st.gestation!.estimate).toBeNull();
+    // Depois do nascimento: corrigir a medida do nascimento também corrige os dados do nascimento
+    now.set('2027-02-10T13:00:00Z');
+    s.setBirth({ date: '2027-01-26', time: null, weight: 3.2, length: 49, head: 34 });
+    st = s.updateGrowth('nascimento', { date: '2000-01-01', weight: 3.25, length: 49.5, head: 34 });
+    expect(st.profile.birth).toMatchObject({ date: '2027-01-26', weight: 3.25, length: 49.5 });
+    expect(st.growth[0]).toMatchObject({ date: '2027-01-26', weight: 3.25 });
+    const g = s.addGrowth({ date: '2027-02-09', weight: 4, length: null, head: null }).item;
+    st = s.updateGrowth(g.id, { date: '2027-02-09', weight: 4.1, length: 52, head: null });
+    expect(st.growth.find((x) => x.id === g.id)).toMatchObject({ weight: 4.1, length: 52 });
+  });
+
   it('mamãe e papai: quem registrou e o “dei” do remédio', () => {
     const now = clock('2027-02-10T13:00:00Z');
     const s = new LuizaService(tmp(), 'America/Sao_Paulo', now, { due: '2027-01-27' });
@@ -202,6 +221,9 @@ describe('Luiza: rotas', () => {
     expect(r.json.room.camera).toBe('camera.luiza');
     expect(r.json.room.temp).toBe('sensor.temperatura_quarto');
     expect((await ctx.inject('PUT', '/api/luiza/camera', { camera: 'lock.porta' })).status).toBe(400);
+    r = await ctx.inject('PUT', '/api/luiza/estimate', { estimate: { date: '2026-12-01', weight: 1.8, length: 42 } });
+    expect(r.status).toBe(200);
+    expect(r.json.profile.estimate).toMatchObject({ weight: 1.8, length: 42 });
     expect((await ctx.inject('PUT', '/api/luiza/room', { temp: 'light.luz_da_sala', hum: null })).status).toBe(400);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/luiza' })).statusCode).toBe(401);
   });

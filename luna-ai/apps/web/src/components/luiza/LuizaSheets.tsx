@@ -3,7 +3,7 @@ import { Clock } from 'lucide-react';
 import { useCameras } from '../../stores/cameras';
 import { api, errorMessage } from '../../services/api';
 import { DateField, Sheet as BaseSheet, todayIso } from '../car/CarSheets';
-import { GROUP_NAME, brDay, useLuiza, type AgendaItem, type BagGroup, type LogKind, type LuizaStatus, type Med, type Role, type Vaccine } from '../../stores/luiza';
+import { GROUP_NAME, brDay, useLuiza, type AgendaItem, type BagGroup, type Growth, type LogKind, type LuizaStatus, type Med, type Role, type Vaccine } from '../../stores/luiza';
 import { LiveBgSettings } from '../../backgrounds/LiveBgSettings';
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -230,17 +230,21 @@ export function NewVaccineSheet({ onClose }: { onClose: () => void }) {
 }
 
 /* ---------------- Medidas (peso, altura, cabeça) ---------------- */
-export function GrowthSheet({ onClose }: { onClose: () => void }) {
-  const [date, setDate] = useState(todayIso());
-  const [w, setW] = useState('');
-  const [l, setL] = useState('');
-  const [h, setH] = useState('');
+export function GrowthSheet({ item, onClose }: { item?: Growth; onClose: () => void }) {
+  const [date, setDate] = useState(item?.date ?? todayIso());
+  const [w, setW] = useState(numText(item?.weight));
+  const [l, setL] = useState(numText(item?.length));
+  const [h, setH] = useState(numText(item?.head));
   const { busy, err, run } = useSave();
   const ok = decNum(w) || decNum(l) || decNum(h);
   return (
-    <Sheet title="Nova medida" onClose={onClose}>
-      <label className="cr-fl">Data</label>
-      <DateField value={date} onChange={setDate} max={todayIso()} />
+    <Sheet title={item ? (item.id === 'nascimento' ? 'Medidas do nascimento' : 'Editar medida') : 'Nova medida'} onClose={onClose}>
+      {item?.id !== 'nascimento' && (
+        <>
+          <label className="cr-fl">Data</label>
+          <DateField value={date} onChange={setDate} max={todayIso()} />
+        </>
+      )}
       <div className="lz-g3">
         <div>
           <label className="cr-fl">Peso (kg)</label>
@@ -256,10 +260,54 @@ export function GrowthSheet({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       {err && <p className="cr-err">{err}</p>}
-      <button className="cr-go" disabled={busy || !ok} onClick={() => run(() => post('/api/luiza/growth', { date, weight: decNum(w), length: decNum(l), head: decNum(h) }), onClose)}>
+      <button className="cr-go" disabled={busy || !ok} onClick={() => run(() => (item ? put(`/api/luiza/growth/${item.id}`, { date, weight: decNum(w), length: decNum(l), head: decNum(h) }) : post('/api/luiza/growth', { date, weight: decNum(w), length: decNum(l), head: decNum(h) })), onClose)}>
         Salvar
       </button>
       <p className="cr-note">Os números da consulta ficam na curva da OMS, a mesma da caderneta.</p>
+    </Sheet>
+  );
+}
+
+/** 1.85 → “1,85” para o campo */
+const numText = (n: number | null | undefined) => (n == null ? '' : String(n).replace('.', ','));
+/** Peso do ultrassom: aceita “1,85” (kg) ou “1850” (gramas) */
+const kgOrGrams = (s: string) => {
+  const n = decNum(s);
+  return n == null ? null : n > 20 ? Math.round(n) / 1000 : n;
+};
+export function EstimateSheet({ onClose }: { onClose: () => void }) {
+  const st = useLuiza((s) => s.status);
+  const e = st?.profile.estimate;
+  const [date, setDate] = useState(e?.date ?? todayIso());
+  const [w, setW] = useState(numText(e?.weight));
+  const [l, setL] = useState(numText(e?.length));
+  const { busy, err, run } = useSave();
+  const weight = kgOrGrams(w);
+  const length = decNum(l);
+  return (
+    <Sheet title="Peso e tamanho" onClose={onClose}>
+      <label className="cr-fl">Data do ultrassom</label>
+      <DateField value={date} onChange={setDate} max={todayIso()} />
+      <div className="lz-g3 lz-g2">
+        <div>
+          <label className="cr-fl">Peso (kg ou g)</label>
+          <input className="cr-inp" inputMode="decimal" value={w} placeholder="1,85" onChange={(ev) => setW(ev.target.value)} />
+        </div>
+        <div>
+          <label className="cr-fl">Tamanho (cm)</label>
+          <input className="cr-inp" inputMode="decimal" value={l} placeholder="43" onChange={(ev) => setL(ev.target.value)} />
+        </div>
+      </div>
+      {err && <p className="cr-err">{err}</p>}
+      <button className="cr-go" disabled={busy || (weight == null && length == null)} onClick={() => run(() => put('/api/luiza/estimate', { estimate: { date, weight, length } }), onClose)}>
+        Salvar
+      </button>
+      {e && (
+        <button className="cr-ghost" disabled={busy} onClick={() => run(() => put('/api/luiza/estimate', { estimate: null }), onClose)}>
+          Apagar e voltar para a média
+        </button>
+      )}
+      <p className="cr-note">Os números do laudo do ultrassom (peso fetal estimado). Pode escrever em gramas, como “1850”.</p>
     </Sheet>
   );
 }

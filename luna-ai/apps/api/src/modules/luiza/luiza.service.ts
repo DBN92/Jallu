@@ -14,6 +14,13 @@ export interface Birth {
   length: number | null;
   head: number | null;
 }
+export interface Estimate {
+  date: string;
+  /** kg */
+  weight: number | null;
+  /** cm */
+  length: number | null;
+}
 export interface Profile {
   name: string;
   /** Data prevista do parto */
@@ -21,6 +28,8 @@ export interface Profile {
   birth: Birth | null;
   /** A Luna (voz e chat) pode consultar e registrar */
   lunaAccess: boolean;
+  /** Peso e tamanho estimados no último ultrassom (gestação) */
+  estimate?: Estimate | null;
 }
 export interface AgendaItem {
   id: string;
@@ -144,7 +153,7 @@ export interface LuizaStatus {
   profile: Profile;
   phase: 'gestacao' | 'bebe' | 'sem_data';
   myRole: Role | null;
-  gestation: { weeks: number; days: number; daysLeft: number; pct: number; size: { kg: number; cm: number; like: string } | null; tip: string } | null;
+  gestation: { weeks: number; days: number; daysLeft: number; pct: number; size: { kg: number; cm: number; like: string } | null; tip: string; estimate: (Estimate & { weeks: number; days: number }) | null } | null;
   age: { days: number; text: string } | null;
   agenda: AgendaView[];
   questions: Question[];
@@ -316,7 +325,17 @@ export class LuizaService {
       const daysLeft = daysBetween(today, p.due);
       gaDays = 280 - daysLeft;
       const weeks = Math.floor(gaDays / 7);
-      gestation = { weeks, days: gaDays - weeks * 7, daysLeft, pct: Math.max(0, Math.min(1, gaDays / 280)), size: sizeAt(weeks), tip: tipAt(weeks) };
+      const e = p.estimate;
+      const eDays = e ? 280 - daysBetween(e.date, p.due) : 0;
+      gestation = {
+        weeks,
+        days: gaDays - weeks * 7,
+        daysLeft,
+        pct: Math.max(0, Math.min(1, gaDays / 280)),
+        size: sizeAt(weeks),
+        tip: tipAt(weeks),
+        estimate: e ? { ...e, weeks: Math.floor(eDays / 7), days: eDays % 7 } : null,
+      };
     }
     const age = birth ? { days: daysBetween(birth.date, today), text: ageText(daysBetween(birth.date, today)) } : null;
 
@@ -401,6 +420,16 @@ export class LuizaService {
     if (b.name !== undefined) this.s.profile.name = b.name;
     if (b.due !== undefined) this.s.profile.due = b.due;
     if (b.lunaAccess !== undefined) this.s.profile.lunaAccess = b.lunaAccess;
+    this.save();
+    return this.status(userId);
+  }
+  /** Peso e tamanho do ultrassom (null apaga) */
+  setEstimate(e: Estimate | null, userId?: string | null) {
+    if (e) {
+      if (!DATE_RE.test(e.date) || e.date > addDays(this.today(), 1)) throw badRequest('Data inválida.');
+      if (e.weight == null && e.length == null) throw badRequest('Informe o peso ou o tamanho.');
+    }
+    this.s.profile.estimate = e;
     this.save();
     return this.status(userId);
   }
@@ -489,6 +518,19 @@ export class LuizaService {
     this.s.growth.push(g);
     this.save();
     return { item: g, status: this.status(userId) };
+  }
+
+  /** Corrige uma medida (a do nascimento também atualiza os dados do nascimento) */
+  updateGrowth(id: string, b: { date: string; weight: number | null; length: number | null; head: number | null }, userId?: string | null) {
+    const g = this.s.growth.find((x) => x.id === id);
+    if (!g) throw notFound('Medida não encontrada.');
+    if (!DATE_RE.test(b.date) || b.date > addDays(this.today(), 1)) throw badRequest('Data inválida.');
+    if (b.weight == null && b.length == null && b.head == null) throw badRequest('Informe o peso, a altura ou a cabeça.');
+    const birth = this.s.profile.birth;
+    Object.assign(g, id === 'nascimento' && birth ? { ...b, date: birth.date } : b);
+    if (id === 'nascimento' && birth) this.s.profile.birth = { ...birth, weight: b.weight, length: b.length, head: b.head };
+    this.save();
+    return this.status(userId);
   }
 
   addLog(b: { kind: LogKind; at?: string | null; value: number | null; detail: string | null; medId?: string | null }, userId?: string | null) {
@@ -614,6 +656,7 @@ export class LuizaService {
       fase: st.phase,
       data_prevista: st.profile.due,
       gestacao: st.gestation ? `${st.gestation.weeks} semanas e ${st.gestation.days} dias · faltam ${st.gestation.daysLeft} dias` : undefined,
+      ultrassom: st.gestation?.estimate ? { data: st.gestation.estimate.date, peso_kg: st.gestation.estimate.weight, tamanho_cm: st.gestation.estimate.length } : undefined,
       nascimento: st.profile.birth ?? undefined,
       idade: st.age?.text,
       proximos: st.agenda.filter((a) => !a.done && a.daysLeft >= 0).slice(0, 5).map((a) => ({ o_que: a.title, data: a.date, hora: a.time, onde: a.place })),

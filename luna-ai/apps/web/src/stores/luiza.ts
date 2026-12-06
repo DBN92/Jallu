@@ -14,6 +14,12 @@ export interface Birth {
   length: number | null;
   head: number | null;
 }
+/** Peso (kg) e tamanho (cm) estimados no ultrassom */
+export interface Estimate {
+  date: string;
+  weight: number | null;
+  length: number | null;
+}
 export interface AgendaItem {
   id: string;
   kind: 'consulta' | 'exame' | 'outro';
@@ -99,10 +105,10 @@ export interface Milestone {
   by: string | null;
 }
 export interface LuizaStatus {
-  profile: { name: string; due: string | null; birth: Birth | null; lunaAccess: boolean };
+  profile: { name: string; due: string | null; birth: Birth | null; lunaAccess: boolean; estimate?: Estimate | null };
   phase: 'gestacao' | 'bebe' | 'sem_data';
   myRole: Role | null;
-  gestation: { weeks: number; days: number; daysLeft: number; pct: number; size: { kg: number; cm: number; like: string } | null; tip: string } | null;
+  gestation: { weeks: number; days: number; daysLeft: number; pct: number; size: { kg: number; cm: number; like: string } | null; tip: string; estimate?: (Estimate & { weeks: number; days: number }) | null } | null;
   age: { days: number; text: string } | null;
   agenda: AgendaItem[];
   questions: Question[];

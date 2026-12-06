@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Baby, Check, Droplet, FileText, Luggage, Milk, Moon, Pill, Plus, Star, Stethoscope, Syringe, Thermometer } from 'lucide-react';
-import { useLuiza, GROUP_NAME, ago, brDay, dec, hhmm, hm, inDays, longDay, monthShort, pctText, weekDay, type AgendaItem, type BagGroup, type GrowthKind, type Level, type LogKind, type LuizaStatus, type Med, type Vaccine } from '../../stores/luiza';
+import { useLuiza, GROUP_NAME, ago, brDay, dec, hhmm, hm, inDays, longDay, monthShort, pctText, weekDay, type AgendaItem, type BagGroup, type Growth, type GrowthKind, type Level, type LogKind, type LuizaStatus, type Med, type Vaccine } from '../../stores/luiza';
 import { GrowthChart } from './GrowthChart';
 import { useCameras } from '../../stores/cameras';
 import { CameraThumb } from '../CameraPlayer';
 import { CameraInfo } from '../CameraInfo';
-import { AgendaSheet, BagSheet, BirthSheet, GrowthSheet, LogSheet, MedSheet, MilestoneSheet, NewVaccineSheet, QuestionSheet, RolePick, VaccineSheet, firstDayDone, removeItem, toggleDone, useSave } from './LuizaSheets';
+import { AgendaSheet, BagSheet, BirthSheet, EstimateSheet, GrowthSheet, LogSheet, MedSheet, MilestoneSheet, NewVaccineSheet, QuestionSheet, RolePick, VaccineSheet, firstDayDone, removeItem, toggleDone, useSave } from './LuizaSheets';
 
 export type LuizaSection = 'home' | 'saude' | 'preparar' | 'cresc' | 'marcos' | 'all';
 type Open =
@@ -14,7 +14,8 @@ type Open =
   | { k: 'bag' }
   | { k: 'vaccine'; v: Vaccine }
   | { k: 'newVaccine' }
-  | { k: 'growth' }
+  | { k: 'growth'; item?: Growth }
+  | { k: 'estimate' }
   | { k: 'log'; kind: LogKind; med?: Med }
   | { k: 'med'; med?: Med }
   | { k: 'milestone' }
@@ -39,7 +40,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
   const baby = st.phase === 'bebe';
 
   const cards: Record<string, ReactNode> = {
-    hero: <Hero st={st} onBirth={() => setOpen({ k: 'birth' })} />,
+    hero: <Hero st={st} onBirth={() => setOpen({ k: 'birth' })} onSize={() => setOpen({ k: 'estimate' })} />,
     mets: <Mets st={st} />,
     camera: <CameraCard />,
     today: baby ? <Today st={st} setOpen={setOpen} /> : null,
@@ -106,7 +107,8 @@ export function LuizaView({ section }: { section: LuizaSection }) {
       {open?.k === 'bag' && <BagSheet onClose={() => setOpen(null)} />}
       {open?.k === 'vaccine' && <VaccineSheet v={open.v} onClose={() => setOpen(null)} />}
       {open?.k === 'newVaccine' && <NewVaccineSheet onClose={() => setOpen(null)} />}
-      {open?.k === 'growth' && <GrowthSheet onClose={() => setOpen(null)} />}
+      {open?.k === 'growth' && <GrowthSheet item={open.item} onClose={() => setOpen(null)} />}
+      {open?.k === 'estimate' && <EstimateSheet onClose={() => setOpen(null)} />}
       {open?.k === 'log' && <LogSheet kind={open.kind} med={open.med} onClose={() => setOpen(null)} />}
       {open?.k === 'med' && <MedSheet med={open.med} onClose={() => setOpen(null)} />}
       {open?.k === 'milestone' && <MilestoneSheet onClose={() => setOpen(null)} />}
@@ -139,7 +141,7 @@ function Ring({ pct, big, small }: { pct: number; big: string; small: string }) 
     </div>
   );
 }
-function Hero({ st, onBirth }: { st: LuizaStatus; onBirth: () => void }) {
+function Hero({ st, onBirth, onSize }: { st: LuizaStatus; onBirth: () => void; onSize: () => void }) {
   const g = st.gestation;
   if (st.phase === 'sem_data')
     return (
@@ -187,11 +189,24 @@ function Hero({ st, onBirth }: { st: LuizaStatus; onBirth: () => void }) {
           <h2>
             {g.weeks} semanas{g.days ? ` e ${g.days} ${g.days === 1 ? 'dia' : 'dias'}` : ''}
           </h2>
-          {g.size && (
+          {g.estimate ? (
             <p>
-              Do tamanho de {g.size.like}: em média <b>{dec(g.size.kg, 1)} kg</b> e <b>{g.size.cm} cm</b>.
+              No ultrassom de {brDay(g.estimate.date)} ({g.estimate.weeks} sem.):{' '}
+              {g.estimate.weight != null && <b>{g.estimate.weight < 1 ? `${Math.round(g.estimate.weight * 1000)} g` : `${dec(g.estimate.weight, 2)} kg`}</b>}
+              {g.estimate.weight != null && g.estimate.length != null ? ' e ' : ''}
+              {g.estimate.length != null && <b>{dec(g.estimate.length, g.estimate.length % 1 ? 1 : 0)} cm</b>}.
+              {g.size && <small className="lz-avg"> Média para {g.weeks} semanas: {dec(g.size.kg, 1)} kg e {g.size.cm} cm.</small>}
             </p>
+          ) : (
+            g.size && (
+              <p>
+                Do tamanho de {g.size.like}: em média <b>{dec(g.size.kg, 1)} kg</b> e <b>{g.size.cm} cm</b>.
+              </p>
+            )
           )}
+          <button type="button" className="lz-sizebtn" onClick={onSize}>
+            {g.estimate ? 'Editar peso e tamanho' : '+ Peso e tamanho do ultrassom'}
+          </button>
           <p>{g.tip}</p>
         </div>
       </div>
@@ -644,10 +659,10 @@ function GrowthCard({ st, setOpen }: { st: LuizaStatus; setOpen: SetOpen }) {
       {rows.slice(0, 6).map((g) => (
         <div key={g.id} className="cr-hist lz-grow">
           <span>{brDay(g.date)}</span>
-          <span className="cr-one">
+          <button type="button" className="cr-one lz-edit" onClick={() => setOpen({ k: 'growth', item: g })} aria-label="Editar medida">
             {[g.weight != null && `${dec(g.weight, 2)} kg`, g.length != null && `${dec(g.length, 1)} cm`, g.head != null && `cabeça ${dec(g.head, 1)}`].filter(Boolean).join(' · ')}
             <small>{[pctText(g.pWeight) && `peso: ${pctText(g.pWeight)}`, pctText(g.pLength) && `altura: ${pctText(g.pLength)}`].filter(Boolean).join(' · ') || (g.id === 'nascimento' ? 'nascimento' : '')}</small>
-          </span>
+          </button>
           <button className="lz-del" onClick={() => void run(() => removeItem('growth', g.id))} aria-label="Apagar">
             ✕
           </button>

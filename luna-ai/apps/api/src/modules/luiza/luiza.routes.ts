@@ -142,6 +142,10 @@ export async function luizaRoutes(app: FastifyInstance) {
   );
   app.post('/api/luiza/vaccines', { preHandler: requireAuth }, async (req) => luiza.addVaccine(vaccineBody.parse(req.body), uid(req)));
   app.put('/api/luiza/vaccines/:id', { preHandler: requireAuth }, async (req) => luiza.setVaccine(id.parse(req.params).id, z.object({ doneDate: date.nullable() }).parse(req.body).doneDate, uid(req)));
+  app.put('/api/luiza/growth/:id', { preHandler: requireAuth }, async (req) => luiza.updateGrowth(id.parse(req.params).id, growthBody.parse(req.body), uid(req)));
+  app.put('/api/luiza/estimate', { preHandler: requireAuth }, async (req) =>
+    luiza.setEstimate(z.object({ estimate: z.object({ date, weight: num(0.05, 6), length: num(5, 60) }).nullable() }).parse(req.body).estimate, uid(req)),
+  );
   app.post('/api/luiza/growth', { preHandler: requireAuth }, async (req) => luiza.addGrowth(growthBody.parse(req.body), uid(req)).status);
   app.post('/api/luiza/logs', { preHandler: requireAuth }, async (req) => luiza.addLog(logBody.parse(req.body), uid(req)).status);
   app.put('/api/luiza/meds', { preHandler: requireAuth }, async (req) => luiza.saveMed(medBody.parse(req.body), uid(req)));
