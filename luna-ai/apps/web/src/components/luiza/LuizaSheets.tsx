@@ -512,13 +512,15 @@ interface Sensor {
   name: string;
   value: string;
 }
+/** “Câmera Quarto Luiza Temperatura” → “Câmera Quarto Luiza” */
+const sg = (n: string) => n.replace(/\s*(temperatura|temperature|temp)\s*$/i, '');
 export function SettingsSheet({ onClose, inApp }: { onClose: () => void; inApp?: boolean }) {
   const st = useLuiza((s) => s.status);
   const [due, setDue] = useState(st?.profile.due ?? '');
-  const [sensors, setSensors] = useState<{ temp: Sensor[]; hum: Sensor[] } | null>(null);
+  const [sensors, setSensors] = useState<{ temp: Sensor[]; hum: Sensor[]; suggest?: { temp: string; hum: string | null; name: string } | null } | null>(null);
   const { busy, err, run } = useSave();
   useEffect(() => {
-    void api<{ temp: Sensor[]; hum: Sensor[] }>('/api/luiza/sensors')
+    void api<NonNullable<typeof sensors>>('/api/luiza/sensors')
       .then(setSensors)
       .catch(() => setSensors({ temp: [], hum: [] }));
   }, []);
@@ -533,6 +535,19 @@ export function SettingsSheet({ onClose, inApp }: { onClose: () => void; inApp?:
           <label className="cr-fl">Data prevista do parto</label>
           <DateField value={due} onChange={(v) => (setDue(v), void run(() => put('/api/luiza/profile', { due: v || null })))} />
         </>
+      )}
+      {sensors?.suggest && sensors.suggest.temp !== st.room.temp && (
+        <button
+          type="button"
+          className="cr-go"
+          style={{ marginTop: 12 }}
+          onClick={() => {
+            const sg = sensors.suggest!;
+            void run(() => put('/api/luiza/room', { temp: sg.temp, hum: sg.hum })).then(() => void useLuiza.getState().loadRoom());
+          }}
+        >
+          Usar {sg(sensors.suggest.name)}
+        </button>
       )}
       <label className="cr-fl">Sensor de temperatura do quarto</label>
       <select className="cr-inp" value={st.room.temp ?? ''} onChange={(e) => void setRoom('temp', e.target.value)}>

@@ -70,6 +70,39 @@ function roomReading(states: HaState[], room: { temp: string | null; hum: string
   return { temp: val(room.temp), hum: val(room.hum) };
 }
 
+/** Sensores de temperatura e umidade do Home Assistant, os do quarto primeiro, e o par sugerido */
+export function roomSensors(states: HaState[]) {
+  // % também é bateria, sinal, CPU…: fora da lista de umidade
+  const notRoom = /bateria|battery|sinal|signal|wifi|rssi|cpu|disco|disk|mem[oó]ria|memory|load|uso|usage|brilho|bright|volume|progress|toner/i;
+  // O que parece ser do quarto dela (a câmera do quarto costuma ter temperatura e umidade)
+  const roomish = /luiza|beb[eê]|baby|ber[cç]o|nursery|quarto|c[aâ]mera|camera|cam\b|monitor/i;
+  const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const pick = (cls: string, unit: RegExp) =>
+    states
+      .filter((s) => {
+        if (!s.entity_id.startsWith('sensor.')) return false;
+        const dc = s.attributes?.device_class;
+        if (dc === cls) return true;
+        if (dc) return false;
+        return unit.test(String(s.attributes?.unit_of_measurement ?? '')) && !notRoom.test(`${s.entity_id} ${String(s.attributes?.friendly_name ?? '')}`);
+      })
+      .map((s) => ({ id: s.entity_id, name: String(s.attributes?.friendly_name ?? s.entity_id), value: s.state }))
+      .map((s) => ({ ...s, score: (roomish.test(plain(`${s.id} ${s.name}`)) ? 2 : 0) + (/luiza|beb|baby|berco|nursery/.test(plain(`${s.id} ${s.name}`)) ? 1 : 0) }))
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'pt-BR'));
+  const temp = pick('temperature', /°C/);
+  const hum = pick('humidity', /^%$/);
+  // Sugestão: um par de temperatura e umidade do mesmo aparelho (mesmo começo de nome) que pareça do quarto
+  const stem = (id: string) => id.replace(/^sensor\./, '').replace(/_?(temperatura|temperature|temp|umidade|humidity|humidade|hum)(_\d+)?$/, '');
+  let suggest: { temp: string; hum: string | null; name: string } | null = null;
+  for (const t of temp.filter((x) => x.score > 0)) {
+    const h = hum.find((x) => stem(x.id) === stem(t.id));
+    if (h || !suggest) suggest = { temp: t.id, hum: h?.id ?? null, name: t.name };
+    if (h) break;
+  }
+  const strip = (a: typeof temp) => a.map(({ score: _s, ...x }) => x);
+  return { temp: strip(temp), hum: strip(hum), suggest };
+}
+
 /** Luiza: gestação, vacinas, crescimento, rotina e marcos (mamãe e papai, cada um no seu login) */
 export async function luizaRoutes(app: FastifyInstance) {
   const { luiza, ha } = app.services;
@@ -109,19 +142,18 @@ export async function luizaRoutes(app: FastifyInstance) {
   });
 
   // Quarto: sensores do Home Assistant escolhidos na tela (só leitura)
-  app.get('/api/luiza/sensors', { preHandler: requireAuth }, async () => {
-    const states = await ha.getStates().catch(() => [] as HaState[]);
-    const pick = (cls: string, unit: RegExp) =>
-      states
-        .filter((s) => s.entity_id.startsWith('sensor.') && (s.attributes?.device_class === cls || unit.test(String(s.attributes?.unit_of_measurement ?? ''))))
-        .map((s) => ({ id: s.entity_id, name: String(s.attributes?.friendly_name ?? s.entity_id), value: s.state }));
-    return { temp: pick('temperature', /°C/), hum: pick('humidity', /^%$/) };
-  });
+  app.get('/api/luiza/sensors', { preHandler: requireAuth }, async () => roomSensors(await ha.getStates().catch(() => [] as HaState[])));
   app.put('/api/luiza/room', { preHandler: requireAuth }, async (req) => luiza.setRoom(z.object({ temp: entity, hum: entity }).parse(req.body), uid(req)));
   app.get('/api/luiza/room', { preHandler: requireAuth }, async () => {
-    const room = luiza.status().room;
-    if (!room.temp && !room.hum) return { temp: null, hum: null };
+    let room = luiza.status().room;
+    if (!room.temp && !room.hum && luiza.roomAuto) return { temp: null, hum: null };
     const states = await ha.getStates().catch(() => [] as HaState[]);
+    // Primeira vez: usa sozinho a câmera/sensor do quarto (temperatura e umidade do mesmo aparelho)
+    if (!room.temp && !room.hum) {
+      const sug = roomSensors(states).suggest;
+      if (!sug?.hum) return { temp: null, hum: null };
+      room = luiza.setRoom({ temp: sug.temp, hum: sug.hum }).room;
+    }
     return roomReading(states, room);
   });
 }

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LuizaService, ageText } from '../src/modules/luiza/luiza.service';
 import { curves, percentile, zScore } from '../src/modules/luiza/luiza.data';
+import { roomSensors } from '../src/modules/luiza/luiza.routes';
 import { makeApp, type TestCtx } from './helpers';
 import { testDbUrl } from './fakes';
 
@@ -146,6 +147,22 @@ describe('Luiza: gestação e depois do nascimento', () => {
     const before = sent.length;
     s2.check();
     expect(sent.length).toBe(before);
+  });
+});
+
+describe('Luiza: câmera do quarto', () => {
+  it('acha o par temperatura + umidade da câmera e deixa bateria de fora', () => {
+    const st = (entity_id: string, friendly_name: string, unit: string, device_class?: string, state = '1') => ({ entity_id, state, attributes: { friendly_name, unit_of_measurement: unit, device_class } });
+    const r = roomSensors([
+      st('sensor.sala_temperatura', 'Sala Temperatura', '°C', 'temperature', '26'),
+      st('sensor.camera_luiza_temperatura', 'Câmera Luiza Temperatura', '°C', undefined, '23.4'),
+      st('sensor.camera_luiza_umidade', 'Câmera Luiza Umidade', '%', undefined, '58'),
+      st('sensor.camera_luiza_bateria', 'Câmera Luiza Bateria', '%', 'battery'),
+      st('sensor.celular_nivel_de_bateria', 'Celular Nível de bateria', '%'),
+    ] as never);
+    expect(r.temp[0]!.id).toBe('sensor.camera_luiza_temperatura');
+    expect(r.hum.map((h) => h.id)).toEqual(['sensor.camera_luiza_umidade']);
+    expect(r.suggest).toEqual({ temp: 'sensor.camera_luiza_temperatura', hum: 'sensor.camera_luiza_umidade', name: 'Câmera Luiza Temperatura' });
   });
 });
 

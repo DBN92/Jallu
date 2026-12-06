@@ -105,6 +105,7 @@ interface Store {
   meds: Med[];
   milestones: Milestone[];
   room: { temp: string | null; hum: string | null };
+  roomAuto?: boolean;
   sent: Record<string, string>;
   lastRun: string | null;
 }
@@ -518,8 +519,13 @@ export class LuizaService {
     return this.status(userId);
   }
 
+  /** true depois que a família escolheu (ou a Luna achou) o sensor do quarto: não procura de novo */
+  get roomAuto() {
+    return this.s.roomAuto === true;
+  }
   setRoom(room: { temp: string | null; hum: string | null }, userId?: string | null) {
     this.s.room = room;
+    this.s.roomAuto = true;
     this.save();
     return this.status(userId);
   }
