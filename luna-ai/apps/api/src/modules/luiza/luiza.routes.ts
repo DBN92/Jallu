@@ -143,6 +143,21 @@ export async function luizaRoutes(app: FastifyInstance) {
   app.post('/api/luiza/vaccines', { preHandler: requireAuth }, async (req) => luiza.addVaccine(vaccineBody.parse(req.body), uid(req)));
   app.put('/api/luiza/vaccines/:id', { preHandler: requireAuth }, async (req) => luiza.setVaccine(id.parse(req.params).id, z.object({ doneDate: date.nullable() }).parse(req.body).doneDate, uid(req)));
   app.put('/api/luiza/growth/:id', { preHandler: requireAuth }, async (req) => luiza.updateGrowth(id.parse(req.params).id, growthBody.parse(req.body), uid(req)));
+  const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida.');
+  app.put('/api/luiza/alerts', { preHandler: requireAuth }, async (req) =>
+    luiza.setAlerts(
+      z
+        .object({
+          consulta: z.object({ on: z.boolean(), dayBefore: hhmm.nullable(), hoursBefore: z.number().min(0.5).max(12).nullable() }).partial(),
+          remedio: z.object({ on: z.boolean(), minutesBefore: z.number().int().min(0).max(120), repeatMin: z.number().int().min(0).max(180) }).partial(),
+          mamada: z.object({ on: z.boolean(), everyHours: z.number().min(1).max(8), quietFrom: hhmm.nullable(), quietTo: hhmm.nullable() }).partial(),
+          daily: z.object({ on: z.boolean(), at: hhmm }).partial(),
+        })
+        .partial()
+        .parse(req.body) as never,
+      uid(req),
+    ),
+  );
   app.put('/api/luiza/estimate', { preHandler: requireAuth }, async (req) =>
     luiza.setEstimate(z.object({ estimate: z.object({ date, weight: num(0.05, 6), length: num(5, 60) }).nullable() }).parse(req.body).estimate, uid(req)),
   );

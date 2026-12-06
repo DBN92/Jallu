@@ -147,25 +147,74 @@ describe('Luiza: gestação e depois do nascimento', () => {
     expect(s.addQuestion('Até quando viajar?', 'dan').item.by).toBe('Papai');
   });
 
-  it('avisos do dia: consulta amanhã com as perguntas, uma vez só', () => {
-    const now = clock('2026-12-11T13:00:00Z');
+  it('avisos da consulta: na véspera na hora escolhida e horas antes, uma vez só', () => {
+    const now = clock('2026-12-11T13:00:00Z'); // 10h em SP
     const s = new LuizaService(tmp(), 'America/Sao_Paulo', now, { due: '2027-01-27' });
     s.addAgenda({ kind: 'consulta', title: 'Consulta pré-natal', date: '2026-12-12', time: '09:00', place: null, note: null });
     s.addQuestion('Até quando pode viajar?');
     const sent: [string, string][] = [];
     s.notify = (t, b) => sent.push([t, b]);
     s.check();
+    expect(sent.filter(([t]) => t.startsWith('Consulta'))).toHaveLength(0); // véspera só às 20h
+    now.set('2026-12-11T23:05:00Z'); // 20h05
+    s.check();
     s.check();
     const c = sent.filter(([t]) => t === 'Consulta pré-natal amanhã');
     expect(c).toHaveLength(1);
     expect(c[0]![1]).toContain('1 pergunta anotada');
-    // Antes das 9h não avisa
-    const s2 = new LuizaService(tmp(), 'America/Sao_Paulo', clock('2026-12-11T10:00:00Z'), { due: '2027-01-27' });
-    s2.notify = () => sent.push(['x', 'x']);
-    s2.addAgenda({ kind: 'consulta', title: 'X', date: '2026-12-12', time: null, place: null, note: null });
-    const before = sent.length;
+    now.set('2026-12-12T10:10:00Z'); // 7h10, 2h antes das 9h
+    s.check();
+    expect(sent.filter(([t]) => t === 'Consulta pré-natal às 09:00')).toHaveLength(1);
+    // Mudando o tempo: véspera às 18h e 1 hora antes
+    const s2 = new LuizaService(tmp(), 'America/Sao_Paulo', clock('2026-12-11T21:30:00Z'), { due: '2027-01-27' });
+    s2.setAlerts({ consulta: { on: true, dayBefore: '18:00', hoursBefore: 1 } });
+    s2.addAgenda({ kind: 'exame', title: 'Ultrassom', date: '2026-12-12', time: '14:30', place: 'Clínica', note: null });
+    const got: string[] = [];
+    s2.notify = (t) => got.push(t);
     s2.check();
-    expect(sent.length).toBe(before);
+    expect(got).toContain('Ultrassom amanhã');
+    // Desligado: nada
+    const s3 = new LuizaService(tmp(), 'America/Sao_Paulo', clock('2026-12-11T23:30:00Z'), { due: '2027-01-27' });
+    s3.setAlerts({ consulta: { on: false } });
+    s3.addAgenda({ kind: 'consulta', title: 'X', date: '2026-12-12', time: null, place: null, note: null });
+    const none: string[] = [];
+    s3.notify = (t) => none.push(t);
+    s3.check();
+    expect(none.filter((t) => t.startsWith('X'))).toHaveLength(0);
+  });
+
+  it('remédio antes da hora e de novo se ninguém deu; mamada depois de X horas, com silêncio à noite', () => {
+    const now = clock('2027-02-10T13:00:00Z');
+    const s = new LuizaService(tmp(), 'America/Sao_Paulo', now, { due: '2027-01-27' });
+    s.setBirth({ date: '2027-01-26', time: null, weight: null, length: null, head: null });
+    s.setAlerts({ remedio: { on: true, minutesBefore: 10, repeatMin: 20 }, mamada: { on: true, everyHours: 2.5, quietFrom: '23:00', quietTo: '06:00' } });
+    const med = s.saveMed({ name: 'Paracetamol', dose: null, everyHours: 6, until: null, active: true }).meds[0]!;
+    s.addLog({ kind: 'remedio', value: null, detail: null, medId: med.id }); // 10h → próxima 16h
+    s.addLog({ kind: 'mamada', value: 10, detail: 'peito direito' }); // 10h
+    const sent: string[] = [];
+    s.notify = (t) => sent.push(t);
+    now.set('2027-02-10T15:20:00Z'); // 12h20: 2h20 depois da mamada
+    s.check();
+    expect(sent).not.toContain('Hora de mamar?');
+    now.set('2027-02-10T15:31:00Z'); // 12h31
+    s.check();
+    s.check();
+    expect(sent.filter((t) => t === 'Hora de mamar?')).toHaveLength(1);
+    now.set('2027-02-10T18:51:00Z'); // 15h51: 9 min antes da dose
+    s.check();
+    expect(sent).toContain('Paracetamol às 16:00');
+    now.set('2027-02-10T19:21:00Z'); // 16h21: ninguém deu
+    s.check();
+    s.check();
+    expect(sent.filter((t) => t === 'Ainda falta o Paracetamol')).toHaveLength(1);
+    // De madrugada não avisa a mamada
+    now.set('2027-02-11T01:05:00Z');
+    s.addLog({ kind: 'mamada', value: null, detail: null, at: '2027-02-11T01:00:00.000Z' }); // 22h
+    now.set('2027-02-11T04:00:00Z'); // 1h da manhã
+    const before = sent.length;
+    s.check();
+    expect(sent.slice(before)).not.toContain('Hora de mamar?');
+    expect(s.status().alerts.mamada.everyHours).toBe(2.5);
   });
 });
 

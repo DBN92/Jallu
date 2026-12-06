@@ -9,7 +9,7 @@ import { AgendaSheet, BagSheet, BirthSheet, EstimateSheet, GrowthSheet, LogSheet
 
 export type LuizaSection = 'home' | 'saude' | 'preparar' | 'cresc' | 'marcos' | 'all';
 type Open =
-  | { k: 'agenda'; item?: AgendaItem }
+  | { k: 'agenda'; item?: AgendaItem; from?: Partial<AgendaItem> }
   | { k: 'question' }
   | { k: 'bag' }
   | { k: 'vaccine'; v: Vaccine }
@@ -41,7 +41,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
 
   const cards: Record<string, ReactNode> = {
     hero: <Hero st={st} onBirth={() => setOpen({ k: 'birth' })} onSize={() => setOpen({ k: 'estimate' })} />,
-    mets: <Mets st={st} />,
+    mets: <Mets st={st} setOpen={setOpen} />,
     camera: <CameraCard />,
     today: baby ? <Today st={st} setOpen={setOpen} /> : null,
     meds: baby || st.meds.length ? <Meds st={st} setOpen={setOpen} /> : null,
@@ -102,7 +102,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
   return (
     <>
       {body}
-      {open?.k === 'agenda' && <AgendaSheet item={open.item} onClose={() => setOpen(null)} />}
+      {open?.k === 'agenda' && <AgendaSheet key={open.item?.id ?? open.from?.date ?? 'novo'} item={open.item} from={open.from} onNext={(from) => setOpen({ k: 'agenda', from })} onClose={() => setOpen(null)} />}
       {open?.k === 'question' && <QuestionSheet onClose={() => setOpen(null)} />}
       {open?.k === 'bag' && <BagSheet onClose={() => setOpen(null)} />}
       {open?.k === 'vaccine' && <VaccineSheet v={open.v} onClose={() => setOpen(null)} />}
@@ -278,7 +278,7 @@ function RoomMet() {
   if (!cfg?.temp && !cfg?.hum) return <Met label={`Quarto da ${name}`} value="–" sub="escolha o sensor nos ajustes" />;
   return <Met label={`Quarto da ${name}`} value={room?.temp != null ? dec(room.temp, 1) : '–'} unit={room?.temp != null ? '°C' : undefined} sub={room?.hum != null ? `umidade ${Math.round(room.hum)}%` : 'sem umidade'} />;
 }
-function Mets({ st }: { st: LuizaStatus }) {
+function Mets({ st, setOpen }: { st: LuizaStatus; setOpen: SetOpen }) {
   if (st.phase === 'bebe') {
     const last = [...st.growth].reverse();
     const w = last.find((g) => g.weight != null);
@@ -304,7 +304,8 @@ function Mets({ st }: { st: LuizaStatus }) {
         label="Próxima consulta"
         value={next ? String(Number(next.date.slice(8, 10))) : '–'}
         unit={next ? monthShort(next.date) : undefined}
-        sub={next ? `${cap(next.title.replace(/^Consulta\s*/i, '')) || 'Consulta'}${next.time ? ` · ${hm(next.time)}` : ''}` : 'nenhuma marcada'}
+        sub={next ? `${cap(next.title.replace(/^Consulta\s*/i, '')) || 'Consulta'}${next.time ? ` · ${hm(next.time)}` : ''}` : 'toque para marcar'}
+        onClick={() => setOpen(next ? { k: 'agenda', item: next } : { k: 'agenda' })}
       />
       <Met label="Mala da maternidade" value={String(bagDone)} unit={`/${st.bag.length}`} sub={bagDone === st.bag.length ? 'tudo pronto' : `${st.bag.length - bagDone} ${st.bag.length - bagDone === 1 ? 'item faltando' : 'itens faltando'}`} pct={st.bag.length ? bagDone / st.bag.length : 0} level={bagDone === st.bag.length ? '' : 'warn'} />
       <Met label="Vacinas da mãe" value={String(maeDone)} unit={`/${mae.length}`} sub={pend ? `falta a ${pend.name.split(' ')[0]}` : maeDone === mae.length ? 'em dia' : 'nenhuma pendente agora'} pct={mae.length ? maeDone / mae.length : 0} level={pend ? 'warn' : ''} />
@@ -400,7 +401,7 @@ function Agenda({ st, setOpen }: { st: LuizaStatus; setOpen: SetOpen }) {
   return (
     <div className="cr-card">
       <div className="cr-label">
-        Próximos <button onClick={() => setOpen({ k: 'agenda' })}>+ Novo</button>
+        Consultas e exames <button onClick={() => setOpen({ k: 'agenda' })}>+ Marcar</button>
       </div>
       {up.map((a) => (
         <button key={a.id} className="cr-row" onClick={() => setOpen({ k: 'agenda', item: a })}>
@@ -440,7 +441,14 @@ function Agenda({ st, setOpen }: { st: LuizaStatus; setOpen: SetOpen }) {
           <b className={g.weeks >= 34 ? 'warn' : ''}>{Math.max(0, 36 * 7 - (g.weeks * 7 + g.days))} dias</b>
         </div>
       )}
-      {!up.length && !nextVac && <p className="cr-empty">Nada marcado. Toque em “+ Novo” ou conte para a Luna (“consulta pré-natal dia 12 às 9h”).</p>}
+      {!up.length && (
+        <>
+          <p className="cr-empty">Nenhuma consulta marcada. Também dá para contar para a Luna: “consulta pré-natal dia 12 às 9h”.</p>
+          <button className="cr-go lz-mark" onClick={() => setOpen({ k: 'agenda' })}>
+            Marcar consulta
+          </button>
+        </>
+      )}
       {past.length > 0 && (
         <details className="lz-past">
           <summary>Anteriores</summary>

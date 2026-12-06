@@ -91,6 +91,9 @@ Mamada/Fralda depois do nascimento); com carro e Luiza juntos a coluna usa `.has
 Textos do cartão cabem em ~18 letras por linha; o resto ganha reticências. Câmera do quarto:
 `room.camera` (acha sozinha pelo nome), mostrada com `CameraThumb` e `CameraViewer` montado no app.
 Os apps procuram versão nova ao voltar para a tela e a cada 15 min (`onRegisteredSW` em `main.tsx`).
+Avisos da Luiza (`alerts` no serviço, tela `AlertsSheet`, sino no cabeçalho): consulta na véspera
+(hora) e horas antes; remédio X min antes e de novo se ninguém der; mamada depois de X horas com
+silêncio de madrugada; resumo diário (vacinas, mala, primeiros dias). `check()` roda a cada minuto.
 
 ## Armadilhas do iPhone (já aconteceram)
 

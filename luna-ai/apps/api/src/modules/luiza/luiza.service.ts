@@ -14,6 +14,23 @@ export interface Birth {
   length: number | null;
   head: number | null;
 }
+/** Avisos no celular: cada um liga/desliga e tem o seu tempo */
+export interface Alerts {
+  /** Consultas e exames: na véspera (hora) e/ou horas antes */
+  consulta: { on: boolean; dayBefore: string | null; hoursBefore: number | null };
+  /** Remédios: minutos antes da dose e lembrar de novo se ninguém marcar “dei” */
+  remedio: { on: boolean; minutesBefore: number; repeatMin: number };
+  /** Alimentação: avisar quando passar X horas da última mamada (silêncio à noite opcional) */
+  mamada: { on: boolean; everyHours: number; quietFrom: string | null; quietTo: string | null };
+  /** Vacinas, mala e primeiros dias: uma vez por dia, a esta hora */
+  daily: { on: boolean; at: string };
+}
+export const DEFAULT_ALERTS: Alerts = {
+  consulta: { on: true, dayBefore: '20:00', hoursBefore: 2 },
+  remedio: { on: true, minutesBefore: 0, repeatMin: 15 },
+  mamada: { on: true, everyHours: 3, quietFrom: null, quietTo: null },
+  daily: { on: true, at: '09:00' },
+};
 export interface Estimate {
   date: string;
   /** kg */
@@ -115,6 +132,7 @@ interface Store {
   milestones: Milestone[];
   room: { temp: string | null; hum: string | null; camera?: string | null };
   roomAuto?: boolean;
+  alerts?: Alerts;
   cameraAuto?: boolean;
   sent: Record<string, string>;
   lastRun: string | null;
@@ -166,6 +184,7 @@ export interface LuizaStatus {
   meds: MedView[];
   milestones: Milestone[];
   room: { temp: string | null; hum: string | null; camera?: string | null };
+  alerts: Alerts;
 }
 
 const DAY = 86_400_000;
@@ -264,6 +283,30 @@ export class LuizaService {
   }
   private dayOf(iso: string) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: this.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+  }
+  /** Hora da casa agora, “HH:MM” */
+  private nowHm() {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: this.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(this.now());
+  }
+  get alerts(): Alerts {
+    const a = this.s.alerts;
+    return {
+      consulta: { ...DEFAULT_ALERTS.consulta, ...a?.consulta },
+      remedio: { ...DEFAULT_ALERTS.remedio, ...a?.remedio },
+      mamada: { ...DEFAULT_ALERTS.mamada, ...a?.mamada },
+      daily: { ...DEFAULT_ALERTS.daily, ...a?.daily },
+    };
+  }
+  setAlerts(a: { [K in keyof Alerts]?: Partial<Alerts[K]> }, userId?: string | null) {
+    const cur = this.alerts;
+    this.s.alerts = {
+      consulta: { ...cur.consulta, ...a.consulta },
+      remedio: { ...cur.remedio, ...a.remedio },
+      mamada: { ...cur.mamada, ...a.mamada },
+      daily: { ...cur.daily, ...a.daily },
+    };
+    this.save();
+    return this.status(userId);
   }
   private timeOf(iso: string) {
     return new Intl.DateTimeFormat('pt-BR', { timeZone: this.tz, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
@@ -404,6 +447,7 @@ export class LuizaService {
       meds,
       milestones: [...this.s.milestones].sort((a, b) => b.date.localeCompare(a.date)),
       room: this.s.room,
+      alerts: this.alerts,
     };
   }
 
@@ -599,18 +643,39 @@ export class LuizaService {
     const today = this.today();
     const st = this.status();
     const name = this.s.profile.name;
-    if (this.s.lastRun !== today && this.hour() >= 9) {
-      this.s.lastRun = today;
-      const once = (key: string, title: string, body: string) => {
-        if (this.s.sent[key]) return;
-        this.s.sent[key] = today;
-        this.notify(title, body, `luiza-${key}`);
-      };
+    const al = this.alerts;
+    const hmNow = this.nowHm();
+    const nowMs = this.now().getTime();
+    let dirty = false;
+    const once = (key: string, title: string, body: string, tag = key) => {
+      if (this.s.sent[key]) return;
+      this.s.sent[key] = today;
+      dirty = true;
+      this.notify(title, body, `luiza-${tag}`);
+    };
+    const qs = st.questions.filter((q) => !q.done).length;
+    const qText = (kind: string) => (kind === 'consulta' && qs ? ` ${plural(qs, 'pergunta anotada', 'perguntas anotadas')}.` : '');
+
+    // Consultas e exames: na véspera, na hora escolhida, e algumas horas antes
+    if (al.consulta.on) {
       for (const a of st.agenda) {
         if (a.done || a.daysLeft < 0 || a.daysLeft > 1) continue;
-        const qs = st.questions.filter((q) => !q.done).length;
-        once(`ag:${a.id}:${a.date}:${a.daysLeft}`, `${a.title} ${a.daysLeft === 0 ? 'hoje' : 'amanhã'}`, `${a.time ? `Às ${a.time}` : brDate(a.date)}${a.place ? ` · ${a.place}` : ''}.${a.kind === 'consulta' && qs ? ` ${plural(qs, 'pergunta anotada', 'perguntas anotadas')}.` : ''}`);
+        const where = a.place ? ` · ${a.place}` : '';
+        if (al.consulta.dayBefore && a.daysLeft === 1 && hmNow >= al.consulta.dayBefore)
+          once(`ag:${a.id}:${a.date}:vespera`, `${a.title} amanhã`, `${a.time ? `Às ${a.time}` : brDate(a.date)}${where}.${qText(a.kind)}`);
+        if (a.daysLeft === 0) {
+          if (al.consulta.hoursBefore && a.time) {
+            const at = Date.parse(this.localIso(a.date, a.time));
+            if (nowMs >= at - al.consulta.hoursBefore * 3_600_000 && nowMs < at) once(`ag:${a.id}:${a.date}:antes`, `${a.title} às ${a.time}`, `Daqui a ${plural(Math.max(1, Math.round((at - nowMs) / 3_600_000)), 'hora', 'horas')}${where}.${qText(a.kind)}`);
+          } else if (hmNow >= al.daily.at) once(`ag:${a.id}:${a.date}:hoje`, `${a.title} hoje`, `${a.time ? `Às ${a.time}` : 'Hoje'}${where}.${qText(a.kind)}`);
+        }
       }
+    }
+
+    // Uma vez por dia: vacinas, mala, primeiros dias
+    if (al.daily.on && this.s.lastRun !== today && hmNow >= al.daily.at) {
+      this.s.lastRun = today;
+      dirty = true;
       for (const v of st.vaccines) {
         if (v.level !== 'warn' && v.level !== 'late') continue;
         if (v.who === 'mae') once(`vm:${v.id}`, `Vacina da gestante: ${v.name}`, `Já pode tomar (${v.when}). Confira com a obstetra.`);
@@ -621,25 +686,52 @@ export class LuizaService {
         if (left) once(`mala:${st.gestation.weeks >= 37 ? 37 : 35}`, 'Mala da maternidade', `Faltam ${plural(left, 'item', 'itens')}. Faltam ${plural(st.gestation.daysLeft, 'dia')} para a data prevista.`);
       }
       for (const f of st.firstDays) if (f.level === 'warn' || f.level === 'late') once(`fd:${f.key}:${f.level}`, f.name, `${f.when.charAt(0).toUpperCase()}${f.when.slice(1)}${f.dueDate ? ` · até ${brDate(f.dueDate)}` : ''}.`);
-      for (const [k, d] of Object.entries(this.s.sent)) if (!k.startsWith('med:') && daysBetween(d, today) > 400) delete this.s.sent[k];
-      this.save();
+      for (const [k, d] of Object.entries(this.s.sent)) if (!/^(med|medr|mam):/.test(k) && daysBetween(d, today) > 400) delete this.s.sent[k];
     }
-    // Remédios: na hora da próxima dose, se ninguém marcou “dei”
-    const nowMs = this.now().getTime();
-    for (const m of st.meds) {
-      if (!m.active || !m.nextAt || (m.until && m.until < today)) continue;
-      const key = `med:${m.id}`;
-      if (Date.parse(m.nextAt) <= nowMs && this.s.sent[key] !== m.nextAt) {
-        this.s.sent[key] = m.nextAt;
-        this.notify(`Hora do ${m.name}`, `${m.dose ? `${m.dose} · ` : ''}última dose às ${this.timeOf(m.lastAt!)}. Toque em “dei” quando der.`, `luiza-med-${m.id}`);
-        this.save();
+
+    // Remédios: X minutos antes da dose e, se ninguém marcar “dei”, de novo depois
+    if (al.remedio.on) {
+      for (const m of st.meds) {
+        if (!m.active || !m.nextAt || (m.until && m.until < today)) continue;
+        const due = Date.parse(m.nextAt);
+        if (nowMs >= due - al.remedio.minutesBefore * 60_000 && this.s.sent[`med:${m.id}`] !== m.nextAt) {
+          this.s.sent[`med:${m.id}`] = m.nextAt;
+          dirty = true;
+          const before = due - nowMs > 60_000;
+          this.notify(before ? `${m.name} às ${this.timeOf(m.nextAt)}` : `Hora do ${m.name}`, `${m.dose ? `${m.dose} · ` : ''}última dose às ${this.timeOf(m.lastAt!)}. Toque em “dei” quando der.`, `luiza-med-${m.id}`);
+        } else if (al.remedio.repeatMin && nowMs >= due + al.remedio.repeatMin * 60_000 && nowMs < due + 3 * 3_600_000 && this.s.sent[`medr:${m.id}`] !== m.nextAt) {
+          this.s.sent[`medr:${m.id}`] = m.nextAt;
+          dirty = true;
+          this.notify(`Ainda falta o ${m.name}`, `Era às ${this.timeOf(m.nextAt)} e ninguém marcou “dei”.`, `luiza-med-${m.id}`);
+        }
       }
     }
+
+    // Alimentação: passou X horas da última mamada (fora do horário de silêncio)
+    if (al.mamada.on && st.phase === 'bebe') {
+      const last = st.logs.find((l) => l.kind === 'mamada');
+      const quiet = (() => {
+        const { quietFrom: f, quietTo: t } = al.mamada;
+        if (!f || !t) return false;
+        return f <= t ? hmNow >= f && hmNow < t : hmNow >= f || hmNow < t;
+      })();
+      if (last && !quiet) {
+        const due = Date.parse(last.at) + al.mamada.everyHours * 3_600_000;
+        if (nowMs >= due && nowMs < due + 6 * 3_600_000 && this.s.sent['mam:last'] !== last.at) {
+          this.s.sent['mam:last'] = last.at;
+          dirty = true;
+          const h = Math.floor((nowMs - Date.parse(last.at)) / 3_600_000);
+          const mm = Math.round(((nowMs - Date.parse(last.at)) % 3_600_000) / 60_000);
+          this.notify(`Hora de mamar?`, `A última mamada foi às ${this.timeOf(last.at)}${last.detail ? ` (${last.detail})` : ''}, faz ${h}h${mm ? String(mm).padStart(2, '0') : ''}.`, 'luiza-mamada');
+        }
+      }
+    }
+    if (dirty) this.save();
   }
 
   start() {
     this.stop();
-    this.timer = setInterval(() => this.check(), 5 * 60_000);
+    this.timer = setInterval(() => this.check(), 60_000);
     this.timer.unref?.();
     setTimeout(() => this.check(), 60_000).unref?.();
   }

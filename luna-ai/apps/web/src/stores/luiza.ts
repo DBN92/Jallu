@@ -121,6 +121,14 @@ export interface LuizaStatus {
   meds: Med[];
   milestones: Milestone[];
   room: { temp: string | null; hum: string | null; camera?: string | null };
+  alerts: Alerts;
+}
+/** Avisos no celular e o tempo de cada um */
+export interface Alerts {
+  consulta: { on: boolean; dayBefore: string | null; hoursBefore: number | null };
+  remedio: { on: boolean; minutesBefore: number; repeatMin: number };
+  mamada: { on: boolean; everyHours: number; quietFrom: string | null; quietTo: string | null };
+  daily: { on: boolean; at: string };
 }
 export interface Room {
   temp: number | null;

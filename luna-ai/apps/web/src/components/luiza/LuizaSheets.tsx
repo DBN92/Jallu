@@ -60,7 +60,7 @@ export function TimeField({ value, onChange }: { value: string; onChange: (v: st
     </label>
   );
 }
-function Chips<T extends string>({ opts, value, onChange }: { opts: [T, string][]; value: T; onChange: (v: T) => void }) {
+export function Chips<T extends string>({ opts, value, onChange }: { opts: [T, string][]; value: T; onChange: (v: T) => void }) {
   return (
     <div className="cr-chips">
       {opts.map(([k, label]) => (
@@ -71,7 +71,7 @@ function Chips<T extends string>({ opts, value, onChange }: { opts: [T, string][
     </div>
   );
 }
-function Check({ on, onClick, title, sub }: { on: boolean; onClick: () => void; title: string; sub?: string }) {
+export function Check({ on, onClick, title, sub }: { on: boolean; onClick: () => void; title: string; sub?: string }) {
   return (
     <button className={`cr-full${on ? ' on' : ''}`} onClick={onClick} aria-pressed={on}>
       <span className="cr-box">{on ? '✓' : ''}</span>
@@ -84,17 +84,27 @@ function Check({ on, onClick, title, sub }: { on: boolean; onClick: () => void; 
 }
 
 /* ---------------- Consulta, exame ou compromisso ---------------- */
-export function AgendaSheet({ item, onClose }: { item?: AgendaItem; onClose: () => void }) {
-  const [kind, setKind] = useState<AgendaItem['kind']>(item?.kind ?? 'consulta');
-  const [title, setTitle] = useState(item?.title ?? '');
-  const [date, setDate] = useState(item?.date ?? '');
-  const [time, setTime] = useState(item?.time ?? '');
-  const [place, setPlace] = useState(item?.place ?? '');
+/** Próxima consulta do pré-natal: a cada 4 semanas até 28, a cada 2 até 36, depois toda semana */
+export function nextVisit(from: AgendaItem, weeks: number | null): Partial<AgendaItem> {
+  const every = weeks == null ? 28 : weeks < 28 ? 28 : weeks < 36 ? 14 : 7;
+  const d = new Date(`${from.date}T12:00:00`);
+  d.setDate(d.getDate() + every);
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { kind: from.kind, title: from.title, date: iso, time: from.time, place: from.place };
+}
+export function AgendaSheet({ item, from, onNext, onClose }: { item?: AgendaItem; from?: Partial<AgendaItem>; onNext?: (p: Partial<AgendaItem>) => void; onClose: () => void }) {
+  const st = useLuiza((s) => s.status);
+  const pre = item ?? from;
+  const [kind, setKind] = useState<AgendaItem['kind']>(pre?.kind ?? 'consulta');
+  const [title, setTitle] = useState(pre?.title ?? (st?.phase === 'gestacao' ? 'Consulta pré-natal' : ''));
+  const [date, setDate] = useState(pre?.date ?? '');
+  const [time, setTime] = useState(pre?.time ?? '');
+  const [place, setPlace] = useState(pre?.place ?? '');
   const [note, setNote] = useState(item?.note ?? '');
   const { busy, err, run } = useSave();
   const body = { kind, title: title.trim() || (kind === 'consulta' ? 'Consulta' : kind === 'exame' ? 'Exame' : ''), date, time: time || null, place, note };
   return (
-    <Sheet title={item ? 'Compromisso' : 'Novo compromisso'} onClose={onClose}>
+    <Sheet title={item ? 'Compromisso' : from ? 'Próxima consulta' : 'Marcar consulta ou exame'} onClose={onClose}>
       <Chips opts={[['consulta', 'Consulta'], ['exame', 'Exame'], ['outro', 'Outro']]} value={kind} onChange={setKind} />
       <label className="cr-fl">O quê</label>
       <input className="cr-inp" value={title} maxLength={60} placeholder={kind === 'consulta' ? 'ex.: Consulta pré-natal' : kind === 'exame' ? 'ex.: Ultrassom do 3º trimestre' : 'ex.: Curso de gestantes'} onChange={(e) => setTitle(e.target.value)} />
@@ -110,8 +120,8 @@ export function AgendaSheet({ item, onClose }: { item?: AgendaItem; onClose: () 
       </div>
       <label className="cr-fl">Onde</label>
       <input className="cr-inp" value={place} maxLength={60} placeholder="ex.: Hospital, clínica" onChange={(e) => setPlace(e.target.value)} />
-      <label className="cr-fl">Anotação</label>
-      <textarea className="cr-inp" rows={2} value={note} maxLength={300} style={{ resize: 'none' }} onChange={(e) => setNote(e.target.value)} />
+      <label className="cr-fl">{item && (item.done || item.daysLeft < 0) ? 'O que foi dito na consulta' : 'Anotação'}</label>
+      <textarea className="cr-inp" rows={2} value={note} maxLength={300} placeholder={item && (item.done || item.daysLeft < 0) ? 'ex.: pressão 11 por 7, tudo bem; voltar em 2 semanas' : ''} style={{ resize: 'none' }} onChange={(e) => setNote(e.target.value)} />
       {err && <p className="cr-err">{err}</p>}
       <button className="cr-go" disabled={busy || !date || !body.title} onClick={() => run(() => (item ? put(`/api/luiza/agenda/${item.id}`, body) : post('/api/luiza/agenda', body)), onClose)}>
         Salvar
@@ -121,6 +131,11 @@ export function AgendaSheet({ item, onClose }: { item?: AgendaItem; onClose: () 
           <button className="cr-ghost" disabled={busy} onClick={() => run(() => put(`/api/luiza/agenda/${item.id}/done`, { done: !item.done }), onClose)}>
             {item.done ? 'Desmarcar como feito' : 'Marcar como feito'}
           </button>
+          {onNext && item.kind === 'consulta' && (
+            <button className="cr-ghost" disabled={busy} onClick={() => onNext(nextVisit(item, st?.gestation?.weeks ?? null))}>
+              Marcar a próxima consulta
+            </button>
+          )}
           <button className="cr-ghost danger" disabled={busy} onClick={() => run(() => del(`/api/luiza/agenda/${item.id}`), onClose)}>
             Apagar
           </button>

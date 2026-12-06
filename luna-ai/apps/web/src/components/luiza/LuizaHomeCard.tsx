@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ago, dec, hhmm, hm, useLuiza, type LogKind, type LuizaStatus } from '../../stores/luiza';
 
 // As janelas de registro só são baixadas quando alguém toca num botão
+const AgendaSheet = lazy(() => import('./LuizaSheets').then((m) => ({ default: m.AgendaSheet })));
 const QuestionSheet = lazy(() => import('./LuizaSheets').then((m) => ({ default: m.QuestionSheet })));
 const LogSheet = lazy(() => import('./LuizaSheets').then((m) => ({ default: m.LogSheet })));
 
@@ -54,7 +55,7 @@ function Ring({ pct, big, small }: { pct: number; big: string; small: string }) 
 export function LuizaHomeCard() {
   const st = useLuiza((s) => s.status);
   const navigate = useNavigate();
-  const [open, setOpen] = useState<null | 'question' | LogKind>(null);
+  const [open, setOpen] = useState<null | 'question' | 'agenda' | LogKind>(null);
   useEffect(() => {
     const load = () => document.visibilityState === 'visible' && void useLuiza.getState().load();
     load();
@@ -97,7 +98,10 @@ export function LuizaHomeCard() {
       </button>
       <span className="pn-vac-btns">
         {st.gestation ? (
-          <button onClick={() => setOpen('question')}>Pergunta</button>
+          <>
+            <button onClick={() => setOpen('agenda')}>Consulta</button>
+            <button onClick={() => setOpen('question')}>Pergunta</button>
+          </>
         ) : (
           <>
             <button onClick={() => setOpen('mamada')}>Mamada</button>
@@ -107,7 +111,7 @@ export function LuizaHomeCard() {
       </span>
       {open && (
         <Suspense fallback={null}>
-          {open === 'question' ? <QuestionSheet onClose={() => setOpen(null)} /> : <LogSheet kind={open} onClose={() => setOpen(null)} />}
+          {open === 'question' ? <QuestionSheet onClose={() => setOpen(null)} /> : open === 'agenda' ? <AgendaSheet onClose={() => setOpen(null)} /> : <LogSheet kind={open} onClose={() => setOpen(null)} />}
         </Suspense>
       )}
     </div>

@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Settings2, Smartphone } from 'lucide-react';
+import { Bell, Settings2, Smartphone } from 'lucide-react';
 import { CarInstallSheet } from '../components/car/CarInstall';
 import { LUIZA_APP } from '../components/luiza/app';
 import { Page } from '../components/Layout';
 import { PageHeader } from '../components/ui';
 import { LuizaView } from '../components/luiza/LuizaView';
 import { SettingsSheet } from '../components/luiza/LuizaSheets';
+import { AlertsSheet } from '../components/luiza/AlertsSheet';
 import { PageLiveBackground, useLiveGlass } from '../backgrounds/LiveBackground';
 import { useSettings } from '../stores/settings';
 import { useLuiza } from '../stores/luiza';
@@ -15,6 +16,7 @@ export default function LuizaPage() {
   const glass = useLiveGlass();
   const [install, setInstall] = useState(false);
   const [cfg, setCfg] = useState(false);
+  const [alerts, setAlerts] = useState(false);
   const painel = useSettings((s) => s.theme === 'painel');
   const st = useLuiza((s) => s.status);
   const g = st?.gestation;
@@ -31,6 +33,9 @@ export default function LuizaPage() {
               <button className="cr-btn" style={{ padding: '9px 13px' }} onClick={() => setInstall(true)}>
                 <Smartphone size={16} /> App no celular
               </button>
+              <button className="cr-x" style={{ width: 40, height: 40 }} onClick={() => setAlerts(true)} aria-label="Avisos">
+                <Bell size={17} />
+              </button>
               <button className="cr-x" style={{ width: 40, height: 40 }} onClick={() => setCfg(true)} aria-label="Ajustes">
                 <Settings2 size={17} />
               </button>
@@ -41,6 +46,7 @@ export default function LuizaPage() {
       </div>
       {install && <CarInstallSheet app={LUIZA_APP} onClose={() => setInstall(false)} />}
       {cfg && <SettingsSheet onClose={() => setCfg(false)} />}
+      {alerts && <AlertsSheet onClose={() => setAlerts(false)} />}
     </Page>
   );
 }

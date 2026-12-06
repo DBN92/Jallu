@@ -7,6 +7,7 @@ import { useLuiza } from '../stores/luiza';
 import { LuizaView, type LuizaSection } from '../components/luiza/LuizaView';
 import { SettingsSheet, Sheet } from '../components/luiza/LuizaSheets';
 import { CameraViewer } from '../components/CameraViewer';
+import { AlertsSheet } from '../components/luiza/AlertsSheet';
 import { PageLiveBackground, useLiveGlass } from '../backgrounds/LiveBackground';
 import { InstallGuide } from '../components/car/CarInstall';
 import { LUIZA_APP } from '../components/luiza/app';
@@ -19,6 +20,7 @@ export default function LuizaApp() {
   const [tab, setTab] = useState<Exclude<LuizaSection, 'all'>>('home');
   const [talk, setTalk] = useState(false);
   const [cfg, setCfg] = useState(false);
+  const [alerts, setAlerts] = useState(false);
   const st = useLuiza((s) => s.status);
   const glass = useLiveGlass();
   useAppManifest();
@@ -59,9 +61,14 @@ export default function LuizaApp() {
             <h1>{title}</h1>
             <p>{sub[tab]}</p>
           </div>
-          <button className="cr-x" onClick={() => setCfg(true)} aria-label="Ajustes">
-            <Settings2 size={17} />
-          </button>
+          <span className="lz-headbtns">
+            <button className="cr-x" onClick={() => setAlerts(true)} aria-label="Avisos">
+              <Bell size={17} />
+            </button>
+            <button className="cr-x" onClick={() => setCfg(true)} aria-label="Ajustes">
+              <Settings2 size={17} />
+            </button>
+          </span>
         </div>
         <InstallGuide app={LUIZA_APP} />
         <PushAsk />
@@ -84,6 +91,7 @@ export default function LuizaApp() {
       {talk && <TalkSheet onClose={() => setTalk(false)} />}
       {cfg && <SettingsSheet inApp onClose={() => setCfg(false)} />}
       <CameraViewer />
+      {alerts && <AlertsSheet onClose={() => setAlerts(false)} />}
     </div>
   );
 }
@@ -135,7 +143,7 @@ function PushAsk() {
     <div className="cr-card" style={{ marginBottom: 12, display: 'flex', gap: 12, alignItems: 'center' }}>
       <Bell size={20} style={{ color: '#a5f3fc', flex: 'none' }} />
       <div style={{ flex: 1, minWidth: 0, fontSize: 13.5 }}>
-        Avisar neste iPhone das consultas, vacinas e remédios?
+        Avisar neste iPhone das consultas, remédios e mamadas?
         {err && <p className="cr-err">{err}</p>}
       </div>
       <button

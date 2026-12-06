@@ -1166,3 +1166,11 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
   .pn-left.has-two .pn-scenes { margin-top: 12px; }
 }
 .lzh-card .pn-vac-txt em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lz-mark { margin-top: 10px; }
+/* Luiza: avisos */
+.lz-phone { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.lz-phone > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lz-phone b { font-size: 14px; font-weight: 600; color: #e0f2fe; }
+.lz-phone small { font-size: 12.5px; color: rgba(203, 213, 225, 0.75); line-height: 1.35; }
+.lz-alert-gap { height: 14px; }
+.lz-headbtns { display: flex; gap: 8px; flex: none; }
