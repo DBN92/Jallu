@@ -2,6 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Baby, Check, Droplet, FileText, Luggage, Milk, Moon, Pill, Plus, Star, Stethoscope, Syringe, Thermometer } from 'lucide-react';
 import { useLuiza, GROUP_NAME, ago, brDay, dec, hhmm, hm, inDays, longDay, monthShort, pctText, weekDay, type AgendaItem, type BagGroup, type GrowthKind, type Level, type LogKind, type LuizaStatus, type Med, type Vaccine } from '../../stores/luiza';
 import { GrowthChart } from './GrowthChart';
+import { useCameras } from '../../stores/cameras';
+import { CameraThumb } from '../CameraPlayer';
+import { CameraInfo } from '../CameraInfo';
 import { AgendaSheet, BagSheet, BirthSheet, GrowthSheet, LogSheet, MedSheet, MilestoneSheet, NewVaccineSheet, QuestionSheet, RolePick, VaccineSheet, firstDayDone, removeItem, toggleDone, useSave } from './LuizaSheets';
 
 export type LuizaSection = 'home' | 'saude' | 'preparar' | 'cresc' | 'marcos' | 'all';
@@ -38,6 +41,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
   const cards: Record<string, ReactNode> = {
     hero: <Hero st={st} onBirth={() => setOpen({ k: 'birth' })} />,
     mets: <Mets st={st} />,
+    camera: <CameraCard />,
     today: baby ? <Today st={st} setOpen={setOpen} /> : null,
     meds: baby || st.meds.length ? <Meds st={st} setOpen={setOpen} /> : null,
     agenda: <Agenda st={st} setOpen={setOpen} />,
@@ -69,6 +73,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
           <div className="lz-c1">
             {cards.hero}
             {cards.mets}
+            {cards.camera}
             {baby && cards.today}
           </div>
           {baby ? cards.growth : cards.agenda}
@@ -80,7 +85,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
     );
   } else {
     const order: Record<Exclude<LuizaSection, 'all'>, string[]> = {
-      home: baby ? ['mets', 'today', 'meds', 'agenda', 'questions'] : ['hero', 'mets', 'agenda', 'questions'],
+      home: baby ? ['mets', 'camera', 'today', 'meds', 'agenda', 'questions'] : ['hero', 'mets', 'camera', 'agenda', 'questions'],
       saude: baby ? ['vacBebe', 'meds', 'agenda', 'first'] : ['vacMae', 'agenda', 'vacBebe'],
       preparar: ['bag', 'first', 'birth'],
       cresc: ['growth'],
@@ -223,6 +228,31 @@ function Met({ label, value, unit, sub, pct, level, onClick }: { label: string; 
         </span>
       )}
       <span>{sub}</span>
+    </button>
+  );
+}
+/** A câmera do quarto (a mesma da tela Câmeras): imagem, o que o aparelho informa e toque para ver ao vivo */
+function CameraCard() {
+  const id = useLuiza((s) => s.status?.room.camera ?? s.room?.camera ?? null);
+  const cams = useCameras((s) => s.cameras);
+  useEffect(() => {
+    if (!id) return;
+    void useCameras.getState().load();
+    const t = setInterval(() => void useCameras.getState().load(), 30_000);
+    return () => clearInterval(t);
+  }, [id]);
+  const cam = id ? cams?.find((c) => c.entityId === id) : undefined;
+  if (!cam) return null;
+  return (
+    <button type="button" className="cr-card lz-cam" onClick={() => useCameras.getState().open([cam.entityId])}>
+      <div className="cr-label">
+        <span>Câmera · {cam.name}</span>
+        <span className="lz-cam-st">{cam.platform === 'web' ? 'abre no site' : !cam.available ? 'offline' : 'ver ao vivo'}</span>
+      </div>
+      <div className="lz-cam-v">
+        <CameraThumb camera={cam} className="aspect-video w-full" everyMs={6000} />
+      </div>
+      {cam.info && <CameraInfo info={cam.info} compact />}
     </button>
   );
 }

@@ -6,6 +6,7 @@ import { currentEndpoint, enablePush, pushSupport } from '../lib/push';
 import { useLuiza } from '../stores/luiza';
 import { LuizaView, type LuizaSection } from '../components/luiza/LuizaView';
 import { SettingsSheet, Sheet } from '../components/luiza/LuizaSheets';
+import { CameraViewer } from '../components/CameraViewer';
 import { PageLiveBackground, useLiveGlass } from '../backgrounds/LiveBackground';
 import { InstallGuide } from '../components/car/CarInstall';
 import { LUIZA_APP } from '../components/luiza/app';
@@ -82,6 +83,7 @@ export default function LuizaApp() {
       </nav>
       {talk && <TalkSheet onClose={() => setTalk(false)} />}
       {cfg && <SettingsSheet inApp onClose={() => setCfg(false)} />}
+      <CameraViewer />
     </div>
   );
 }

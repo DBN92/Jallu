@@ -22,7 +22,25 @@ usePresenceStore.subscribe((s, p) => {
 // Diagnóstico (o que a tela fez, em ordem) — para investigar problemas que só acontecem no tablet
 startDiag(__LUNA_BUILD__);
 navigator.serviceWorker?.addEventListener('controllerchange', () => diag('versão nova da tela: recarregando'));
-registerSW({ immediate: true });
+// Atualização automática: o iPhone e o tablet deixam o app aberto em segundo plano por dias e só procuram
+// versão nova ao abrir do zero. Então procura também ao voltar para o app e a cada 15 min; achou, a
+// versão nova assume e a tela recarrega sozinha (modo autoUpdate), em todos os apps (Luna, Carro, Luiza).
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return;
+    let last = Date.now();
+    const check = () => {
+      if (Date.now() - last < 60_000 || !navigator.onLine) return;
+      last = Date.now();
+      reg.update().catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
+    setInterval(check, 15 * 60_000);
+  },
+});
 // Tema antes do primeiro desenho (sem “piscar” o tema antigo)
 applyTheme(useSettings.getState().theme);
 applyCalmMotion(useSettings.getState().calmMotion);

@@ -1141,3 +1141,9 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 }
 /* Vidro fosco (com o fundo animado ligado) */
 .cr-glass :is(.lz-day button, .lz-roles .cr-btn) { background: rgba(186, 230, 253, 0.07); border-color: rgba(165, 243, 252, 0.2); }
+/* Luiza: câmera do quarto */
+.lz-cam { display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; color: inherit; }
+.lz-cam .cr-label { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.lz-cam .cr-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lz-cam-st { color: #a5f3fc; flex: none; letter-spacing: .08em; }
+.lz-cam-v { overflow: hidden; border-radius: 12px; background: #04070d; }

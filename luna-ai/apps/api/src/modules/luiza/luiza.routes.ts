@@ -105,7 +105,17 @@ export function roomSensors(states: HaState[]) {
 
 /** Luiza: gestação, vacinas, crescimento, rotina e marcos (mamãe e papai, cada um no seu login) */
 export async function luizaRoutes(app: FastifyInstance) {
-  const { luiza, ha } = app.services;
+  const { luiza, ha, cameras } = app.services;
+  /** Primeira vez: acha a câmera dela na lista da Luna (nome com Luiza, bebê, berço…) */
+  const autoCamera = async () => {
+    if (luiza.status().room.camera || luiza.cameraAuto) return;
+    const list = await cameras.list().catch(() => null);
+    if (!list) return;
+    const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const name = plain(luiza.name);
+    const cam = list.find((c) => plain(c.name).includes(name)) ?? list.find((c) => /beb|baby|berco|nursery/.test(plain(c.name)));
+    luiza.setCamera(cam?.entityId ?? null);
+  };
   app.get('/api/luiza', { preHandler: requireAuth }, async (req) => luiza.status(uid(req)));
   app.put('/api/luiza/profile', { preHandler: requireAuth }, async (req) => luiza.setProfile(profileBody.parse(req.body), uid(req)));
   app.put('/api/luiza/birth', { preHandler: requireAuth }, async (req) => luiza.setBirth(z.object({ birth: birthBody }).parse(req.body).birth, uid(req)));
@@ -144,16 +154,23 @@ export async function luizaRoutes(app: FastifyInstance) {
   // Quarto: sensores do Home Assistant escolhidos na tela (só leitura)
   app.get('/api/luiza/sensors', { preHandler: requireAuth }, async () => roomSensors(await ha.getStates().catch(() => [] as HaState[])));
   app.put('/api/luiza/room', { preHandler: requireAuth }, async (req) => luiza.setRoom(z.object({ temp: entity, hum: entity }).parse(req.body), uid(req)));
+  app.put('/api/luiza/camera', { preHandler: requireAuth }, async (req) =>
+    luiza.setCamera(z.object({ camera: z.string().regex(/^camera\.[a-z0-9_]+$/).nullable() }).parse(req.body).camera, uid(req)),
+  );
   app.get('/api/luiza/room', { preHandler: requireAuth }, async () => {
+    await autoCamera();
     let room = luiza.status().room;
-    if (!room.temp && !room.hum && luiza.roomAuto) return { temp: null, hum: null };
+    const camera = room.camera ?? null;
+    if (!room.temp && !room.hum && luiza.roomAuto) return { temp: null, hum: null, camera };
     const states = await ha.getStates().catch(() => [] as HaState[]);
-    // Primeira vez: usa sozinho a câmera/sensor do quarto (temperatura e umidade do mesmo aparelho)
+    // Primeira vez: temperatura e umidade da própria câmera do quarto; senão, um par de sensores que pareça do quarto
     if (!room.temp && !room.hum) {
-      const sug = roomSensors(states).suggest;
-      if (!sug?.hum) return { temp: null, hum: null };
+      const info = camera ? ((await cameras.list().catch(() => [])).find((c) => c.entityId === camera)?.info ?? []) : [];
+      const pick = (k: string) => info.find((i) => i.kind === k && /^sensor\.[a-z0-9_]+$/.test(i.entityId))?.entityId ?? null;
+      const sug = pick('temperature') ? { temp: pick('temperature'), hum: pick('humidity') } : roomSensors(states).suggest;
+      if (!sug?.temp || !sug.hum) return { temp: null, hum: null, camera };
       room = luiza.setRoom({ temp: sug.temp, hum: sug.hum }).room;
     }
-    return roomReading(states, room);
+    return { ...roomReading(states, room), camera };
   });
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Clock } from 'lucide-react';
+import { useCameras } from '../../stores/cameras';
 import { api, errorMessage } from '../../services/api';
 import { DateField, Sheet as BaseSheet, todayIso } from '../car/CarSheets';
 import { GROUP_NAME, brDay, useLuiza, type AgendaItem, type BagGroup, type LogKind, type LuizaStatus, type Med, type Role, type Vaccine } from '../../stores/luiza';
@@ -519,7 +520,9 @@ export function SettingsSheet({ onClose, inApp }: { onClose: () => void; inApp?:
   const [due, setDue] = useState(st?.profile.due ?? '');
   const [sensors, setSensors] = useState<{ temp: Sensor[]; hum: Sensor[]; suggest?: { temp: string; hum: string | null; name: string } | null } | null>(null);
   const { busy, err, run } = useSave();
+  const cams = useCameras((x) => x.cameras);
   useEffect(() => {
+    void useCameras.getState().load();
     void api<NonNullable<typeof sensors>>('/api/luiza/sensors')
       .then(setSensors)
       .catch(() => setSensors({ temp: [], hum: [] }));
@@ -549,6 +552,19 @@ export function SettingsSheet({ onClose, inApp }: { onClose: () => void; inApp?:
           Usar {sg(sensors.suggest.name)}
         </button>
       )}
+      <label className="cr-fl">Câmera do quarto</label>
+      <select
+        className="cr-inp"
+        value={st.room.camera ?? ''}
+        onChange={(e) => void run(() => put('/api/luiza/camera', { camera: e.target.value || null })).then(() => void useLuiza.getState().loadRoom())}
+      >
+        <option value="">Nenhuma</option>
+        {cams?.map((c) => (
+          <option key={c.entityId} value={c.entityId}>
+            {c.name}
+          </option>
+        ))}
+      </select>
       <label className="cr-fl">Sensor de temperatura do quarto</label>
       <select className="cr-inp" value={st.room.temp ?? ''} onChange={(e) => void setRoom('temp', e.target.value)}>
         <option value="">Nenhum</option>

@@ -104,8 +104,9 @@ interface Store {
   logs: LogEntry[];
   meds: Med[];
   milestones: Milestone[];
-  room: { temp: string | null; hum: string | null };
+  room: { temp: string | null; hum: string | null; camera?: string | null };
   roomAuto?: boolean;
+  cameraAuto?: boolean;
   sent: Record<string, string>;
   lastRun: string | null;
 }
@@ -155,7 +156,7 @@ export interface LuizaStatus {
   today: { mamadas: number; fraldas: number; sonoMin: number; lastMamada: LogEntry | null; lastFebre: LogEntry | null };
   meds: MedView[];
   milestones: Milestone[];
-  room: { temp: string | null; hum: string | null };
+  room: { temp: string | null; hum: string | null; camera?: string | null };
 }
 
 const DAY = 86_400_000;
@@ -523,8 +524,18 @@ export class LuizaService {
   get roomAuto() {
     return this.s.roomAuto === true;
   }
+  get cameraAuto() {
+    return this.s.cameraAuto === true;
+  }
+  /** Câmera do quarto (a mesma da tela Câmeras da Luna) */
+  setCamera(camera: string | null, userId?: string | null) {
+    this.s.room = { ...this.s.room, camera };
+    this.s.cameraAuto = true;
+    this.save();
+    return this.status(userId);
+  }
   setRoom(room: { temp: string | null; hum: string | null }, userId?: string | null) {
-    this.s.room = room;
+    this.s.room = { ...this.s.room, temp: room.temp, hum: room.hum };
     this.s.roomAuto = true;
     this.save();
     return this.status(userId);

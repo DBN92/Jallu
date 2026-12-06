@@ -114,11 +114,13 @@ export interface LuizaStatus {
   today: { mamadas: number; fraldas: number; sonoMin: number; lastMamada: LogEntry | null; lastFebre: LogEntry | null };
   meds: Med[];
   milestones: Milestone[];
-  room: { temp: string | null; hum: string | null };
+  room: { temp: string | null; hum: string | null; camera?: string | null };
 }
 export interface Room {
   temp: number | null;
   hum: number | null;
+  /** Câmera do quarto (entity_id da lista de câmeras da Luna) */
+  camera?: string | null;
 }
 
 interface State {
