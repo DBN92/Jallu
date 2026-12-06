@@ -118,6 +118,15 @@ describe('Luiza: gestação e depois do nascimento', () => {
     expect(s.localIso('2027-02-10', '14:30')).toBe('2027-02-10T17:30:00.000Z');
   });
 
+  it('o papai escolhe uma vez; o celular da mamãe já entra como Mamãe', () => {
+    const s = new LuizaService(tmp(), 'America/Sao_Paulo', clock(), { due: '2027-01-27' });
+    expect(s.status('dan').myRole).toBeNull();
+    s.setRole('dan', 'papai');
+    expect(s.status('esposa').myRole).toBe('mamae');
+    expect(s.addQuestion('Pode tomar café?', 'esposa').item.by).toBe('Mamãe');
+    expect(s.addQuestion('Até quando viajar?', 'dan').item.by).toBe('Papai');
+  });
+
   it('avisos do dia: consulta amanhã com as perguntas, uma vez só', () => {
     const now = clock('2026-12-11T13:00:00Z');
     const s = new LuizaService(tmp(), 'America/Sao_Paulo', now, { due: '2027-01-27' });

@@ -269,8 +269,20 @@ export class LuizaService {
 
   /** Quem registrou: “Mamãe”, “Papai” ou o nome do cadastro (enquanto não escolheu) */
   who(userId: string | null | undefined, fallback?: string | null): string | null {
-    const r = userId ? this.s.roles[userId] : undefined;
+    const r = this.roleOf(userId);
     return r ? ROLE_NAME[r] : (fallback ?? null);
+  }
+  /** Papel de quem está usando. Se o outro já escolheu, este fica com o que sobrou (sem perguntar). */
+  roleOf(userId: string | null | undefined): Role | null {
+    if (!userId) return null;
+    const mine = this.s.roles[userId];
+    if (mine) return mine;
+    const taken = new Set(Object.values(this.s.roles));
+    if (taken.size !== 1) return null;
+    const role: Role = taken.has('papai') ? 'mamae' : 'papai';
+    this.s.roles[userId] = role;
+    this.save();
+    return role;
   }
   setRole(userId: string, role: Role) {
     this.s.roles[userId] = role;
@@ -349,7 +361,7 @@ export class LuizaService {
     return {
       profile: p,
       phase,
-      myRole: userId ? (this.s.roles[userId] ?? null) : null,
+      myRole: this.roleOf(userId),
       gestation,
       age,
       agenda: this.s.agenda

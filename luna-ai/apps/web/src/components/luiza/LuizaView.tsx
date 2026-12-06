@@ -54,7 +54,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
     <div className="cr-card lz-ask">
       <div className="cr-label">Quem está usando este aparelho?</div>
       <p className="cr-note" style={{ marginTop: 0 }}>
-        Aparece em cada registro (“dei o remédio · Papai”).
+        Escolha só uma vez. Aparece em cada registro (“dei o remédio · Papai”), e o outro celular fica com o outro nome sozinho.
       </p>
       <RolePick role={null} big />
     </div>
