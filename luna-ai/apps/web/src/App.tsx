@@ -126,7 +126,12 @@ function useRealtimeConnection(enabled: boolean) {
           useGestureToast.getState().show(`${eventEmoji(e.event)} ${e.event.title}`, e.event.kind !== 'alert');
         }
       },
-      (c) => useAssistant.getState().setServerConnected(c),
+      (c) => {
+        useAssistant.getState().setServerConnected(c);
+        // Base da caixa de areia em qualquer tela aberta (não só na inicial): sem ela, a 1ª
+        // visita/limpeza só seria guardada e a animação não apareceria
+        if (c) reloadLitter();
+      },
     );
     socket.start();
     return () => socket.stop();

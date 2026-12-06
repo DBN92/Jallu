@@ -474,6 +474,8 @@ export interface LitterBoxDto {
   cats: LitterCatDto[];
   /** Comandos por voz autorizados */
   voiceAllowed: boolean;
+  /** A última limpeza (até 20 min atrás) foi pedida pelo botão/voz, não a automática */
+  cleanManual?: boolean;
 }
 
 /** Uma etapa da barra de progresso da lava e seca. */

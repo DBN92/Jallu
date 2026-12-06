@@ -337,6 +337,7 @@ export class LitterService extends EventEmitter {
       recent: visits.slice(0, 10).map((v) => this.visitDto(v, names)),
       cats: catDtos,
       voiceAllowed: pref?.voiceAllowed ?? false,
+      cleanManual: now.getTime() - (this.manualAt.get(p) ?? 0) < 20 * 60_000,
     };
   }
 
