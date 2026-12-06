@@ -34,7 +34,8 @@ async function change(entity: string, value: string) {
 let clock = Date.now();
 const advance = (ms: number) => (clock += ms);
 function fakeClock() {
-  clock = Date.now();
+  // Meio do dia fixo: o teste não pode virar a meia-noite sozinho (antes falhava de madrugada)
+  clock = Date.parse('2026-12-05T15:00:00Z');
   ctx.app.services.litter.now = () => new Date(clock);
 }
 
@@ -86,6 +87,33 @@ describe('Caixa de areia (Smart Life / Tuya)', () => {
     // meia-noite: o contador volta a zero sem criar visita
     await change(`sensor.${P}_excretion_times_day`, '0.0');
     expect((await ctx.inject('GET', `/api/litter/${P}`)).json.recent).toHaveLength(5);
+  });
+
+  it('1ª visita da madrugada: a caixa pula de ontem (8) direto para 1, sem mandar o zero', async () => {
+    await withBox();
+    await ctx.inject('GET', '/api/litter');
+    for (let i = 1; i <= 8; i++) await visit('5.2', i, '60');
+    // vira o dia: 01:39 de 06/12 em São Paulo (04:39 UTC)
+    clock = Date.parse('2026-12-06T04:38:00Z');
+    await change(`sensor.${P}_cat_weight`, '7.0');
+    advance(60_000);
+    await change(`sensor.${P}_excretion_times_day`, '1.0');
+    advance(3_000);
+    await change(`sensor.${P}_excretion_duration`, '37');
+    let b = (await ctx.inject('GET', `/api/litter/${P}`)).json;
+    expect(b.recent[0]).toMatchObject({ weightKg: 7, durationS: 37 });
+    expect(b.week.at(-1).count).toBe(1);
+    // nuvem caiu e voltou: indisponível → 2 conta; indisponível → 2 de novo não duplica
+    advance(20 * 60_000);
+    await change(`sensor.${P}_excretion_times_day`, 'unavailable');
+    await change(`sensor.${P}_cat_weight`, '4.1');
+    await change(`sensor.${P}_excretion_times_day`, '2.0');
+    await change(`sensor.${P}_excretion_times_day`, 'unavailable');
+    advance(5 * 60_000);
+    await change(`sensor.${P}_excretion_times_day`, '2.0');
+    b = (await ctx.inject('GET', `/api/litter/${P}`)).json;
+    expect(b.week.at(-1).count).toBe(2);
+    expect(b.week.at(-2).count).toBe(8);
   });
 
   it('renomeia o gato e fixa o peso informado', async () => {

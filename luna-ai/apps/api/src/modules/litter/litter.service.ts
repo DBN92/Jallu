@@ -183,8 +183,17 @@ export class LitterService extends EventEmitter {
     if (key === SUFFIX.times) {
       const before = num(evt.old_state ?? undefined);
       const after = num(evt.new_state ?? undefined);
-      // Só quando o contador SOBE (meia-noite ele volta a zero)
-      if (before !== null && after !== null && after > before) {
+      // Conta quando o contador SOBE. Dois casos a mais, que perdiam a 1ª visita da madrugada:
+      // - virou o dia e a caixa não mandou o zero: o contador vai direto de ontem (ex.: 8) para 1;
+      // - o valor anterior era “indisponível” (nuvem/HA reconectando).
+      // Nesses dois, só conta se a Luna ainda tem menos visitas hoje do que a caixa diz.
+      let isNew = before !== null && after !== null && after > before;
+      if (!isNew && after !== null && after > 0 && (before === null || after < before)) {
+        const today = this.day(this.now());
+        const recent = await this.db.litterVisit.findMany({ where: { boxId: prefix, at: { gte: new Date(this.now().getTime() - 86_400_000) } } });
+        isNew = recent.filter((v) => this.day(v.at) === today).length < after;
+      }
+      if (isNew) {
         const weight = num(this.entity(prefix, 'sensor', 'weight').state);
         const duration = num(this.entity(prefix, 'sensor', 'duration').state);
         const durationS = duration === null ? null : Math.round(duration);
