@@ -86,6 +86,11 @@ Curvas de crescimento: tabelas oficiais da OMS para meninas em `luiza.who-data.t
 Calendário de vacinas do SUS é ponto de partida editável; a tela sempre manda conferir com a caderneta
 e o médico. A Luna só anota (`luiza_log`) e consulta (`luiza_status`), nunca orienta tratamento; pode
 ser desligada nos ajustes do app (`lunaAccess`). Instalar app: `CarInstallSheet`/`InstallGuide` com `app`.
+Tela inicial do tablet: `LuizaHomeCard` embaixo do carro (anel + 3 linhas curtas + botões Pergunta, ou
+Mamada/Fralda depois do nascimento); com carro e Luiza juntos a coluna usa `.has-two` (giratório menor).
+Textos do cartão cabem em ~18 letras por linha; o resto ganha reticências. Câmera do quarto:
+`room.camera` (acha sozinha pelo nome), mostrada com `CameraThumb` e `CameraViewer` montado no app.
+Os apps procuram versão nova ao voltar para a tela e a cada 15 min (`onRegisteredSW` em `main.tsx`).
 
 ## Armadilhas do iPhone (já aconteceram)
 

@@ -24,6 +24,8 @@ import { fanLabel } from './VacuumCard';
 import type { ModernHomeProps } from './ModernHome';
 import { LiveBackground } from '../backgrounds/LiveBackground';
 import { useSettings } from '../stores/settings';
+import { useLuiza } from '../stores/luiza';
+import { LuizaHomeCard } from './luiza/LuizaHomeCard';
 
 const SCENE_ICON: Record<TvSceneIcon, typeof Film> = { film: Film, moon: Moon, sun: Sun, off: PowerOff, bed: Bed, spark: Sparkles };
 const DIAL_KEY = 'luna.painel.dial';
@@ -109,6 +111,8 @@ export function PainelHome(p: ModernHomeProps) {
   }, []);
   const carTop = car?.car ? car.items.find((i) => i.home && i.level !== 'unknown') : undefined;
   const carAlert = carTop && (carTop.level === 'warn' || carTop.level === 'late') ? carTop : undefined;
+  // Luiza: cartão logo abaixo do carro (com data prevista ou já nascida)
+  const luizaOn = useLuiza((s) => !!s.status && s.status.phase !== 'sem_data');
   const [dialId, setDialId] = useState<string | null>(readDial);
   const [catsAuto, setCatsAutoState] = useState(readCatsAuto);
   const setCatsAuto = (on: boolean) => {
@@ -321,7 +325,7 @@ export function PainelHome(p: ModernHomeProps) {
     <div className={`pn-home${glass ? ' pn-glass' : ''}`}>
       <LiveBackground weatherCode={p.weather?.current.weatherCode} isDay={p.weather?.current.isDay} />
       {/* Coluna 1: botão giratório, cenas, lava e seca, falar */}
-      <section className={`pn-col pn-left${car?.car ? ' has-car' : ''}`}>
+      <section className={`pn-col pn-left${car?.car || luizaOn ? ' has-car' : ''}${car?.car && luizaOn ? ' has-two' : ''}`}>
         <p className="pn-label">{dialDev ? dialDev.name : 'Brilho'}</p>
         <div
           ref={dialRef}
@@ -379,6 +383,7 @@ export function PainelHome(p: ModernHomeProps) {
             </span>
           </div>
         )}
+        <LuizaHomeCard />
         {box && box.cats.length > 0 && (
           <div className="pn-card pn-cats pn-cats-photo">
             <CatSlides cats={box.cats} auto={catsAuto} onToggle={() => setCatsAuto(!catsAuto)} title={`Caixa de areia · hoje ${box.todayCount} ›`} onOpen={() => navigate(`/caixa-de-areia/${box.id}`)} />
