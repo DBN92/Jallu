@@ -196,7 +196,12 @@ describe('Luiza: rotas', () => {
     expect(r.json.temp.map((s: { id: string }) => s.id)).toContain('sensor.temperatura_quarto');
     await ctx.inject('PUT', '/api/luiza/room', { temp: 'sensor.temperatura_quarto', hum: null });
     r = await ctx.inject('GET', '/api/luiza/room');
-    expect(r.json).toEqual({ temp: 23.5, hum: null });
+    expect(r.json).toEqual({ temp: 23.5, hum: null, camera: null });
+    // Câmera do quarto: só câmeras (camera.*)
+    r = await ctx.inject('PUT', '/api/luiza/camera', { camera: 'camera.luiza' });
+    expect(r.json.room.camera).toBe('camera.luiza');
+    expect(r.json.room.temp).toBe('sensor.temperatura_quarto');
+    expect((await ctx.inject('PUT', '/api/luiza/camera', { camera: 'lock.porta' })).status).toBe(400);
     expect((await ctx.inject('PUT', '/api/luiza/room', { temp: 'light.luz_da_sala', hum: null })).status).toBe(400);
     expect((await ctx.app.inject({ method: 'GET', url: '/api/luiza' })).statusCode).toBe(401);
   });
