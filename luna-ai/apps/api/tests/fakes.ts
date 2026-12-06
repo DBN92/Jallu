@@ -30,6 +30,9 @@ export class FakeHomeAssistant {
     add('sun.sun', 'above_horizon', {});
   }
 
+  /** Histórico do recorder (GET /api/history/period): uma lista por entidade */
+  history: { entity_id: string; state: string; last_changed: string }[][] = [];
+
   fetch = makeFetch(async (url, init) => {
     if (!this.online) throw new TypeError('fetch failed');
     if (url.pathname.startsWith('/api/hls/tok123/')) {
@@ -44,6 +47,10 @@ export class FakeHomeAssistant {
     let cm = path.match(/^\/api\/camera_proxy\/(camera\.[a-z0-9_]+)$/);
     if (cm && cm[1] === 'camera.offline') return new Response('Error fetching camera image', { status: 500 });
     if (cm) return this.states.has(cm[1]!) ? new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(800).fill(7)]), { headers: { 'content-type': 'image/jpeg' } }) : json({}, 404);
+    if (path.startsWith('/api/history/period/') && method === 'GET') {
+      const ids = (url.searchParams.get('filter_entity_id') ?? '').split(',');
+      return json(this.history.filter((l) => ids.includes(l[0]?.entity_id ?? '')));
+    }
     if (path === '/api/states' && method === 'GET') return json([...this.states.values()]);
     let m = path.match(/^\/api\/states\/(.+)$/);
     if (m && method === 'GET') {

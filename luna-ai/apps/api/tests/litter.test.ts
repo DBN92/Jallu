@@ -116,6 +116,36 @@ describe('Caixa de areia (Smart Life / Tuya)', () => {
     expect(b.week.at(-2).count).toBe(8);
   });
 
+  it('recupera do histórico do Home Assistant a visita que a Luna perdeu, sem duplicar', async () => {
+    await withBox();
+    await ctx.inject('GET', '/api/litter');
+    await visit('5.2', 1, '60'); // registrada ao vivo (05/12)
+    const live = (await ctx.inject('GET', `/api/litter/${P}`)).json.recent[0];
+    const at = (iso: string, state: string) => ({ entity_id: '', state, last_changed: iso });
+    const list = (id: string, pts: { state: string; last_changed: string }[]) => pts.map((x) => ({ ...x, entity_id: id }));
+    ctx.ha.history = [
+      list(`sensor.${P}_excretion_times_day`, [
+        at('2026-12-05T15:00:00Z', '0.0'),
+        at(live.at, '1.0'), // já gravada
+        at('2026-12-05T20:00:00Z', 'unavailable'),
+        at('2026-12-05T20:05:00Z', '1.0'), // voltou com o mesmo número: não é visita
+        at('2026-12-05T22:00:00Z', '8.0'),
+        at('2026-12-06T04:40:02Z', '1.0'), // 01:40 em São Paulo: a que faltou
+      ]),
+      list(`sensor.${P}_cat_weight`, [at('2026-12-05T15:00:00Z', '5.2'), at('2026-12-05T21:59:00Z', '4.1'), at('2026-12-06T04:40:02Z', '7.0')]),
+      list(`sensor.${P}_excretion_duration`, [at('2026-12-05T15:00:00Z', '60'), at('2026-12-05T22:00:03Z', '50'), at('2026-12-06T04:40:05Z', '37')]),
+    ];
+    clock = Date.parse('2026-12-06T12:35:00Z');
+    expect(await ctx.app.services.litter.recoverFromHistory()).toBe(2);
+    expect(await ctx.app.services.litter.recoverFromHistory()).toBe(0); // de novo: nada duplicado
+    const b = (await ctx.inject('GET', `/api/litter/${P}`)).json;
+    expect(b.recent.map((v: any) => [v.at, v.weightKg, v.durationS])).toEqual([
+      ['2026-12-06T04:40:02.000Z', 7, 37],
+      ['2026-12-05T22:00:00.000Z', 4.1, 50],
+      [live.at, 5.2, 60],
+    ]);
+  });
+
   it('renomeia o gato e fixa o peso informado', async () => {
     await withBox();
     const cats = (await ctx.inject('GET', '/api/litter')).json[0].cats;

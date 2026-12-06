@@ -43,6 +43,13 @@ const SAME_CAT_KG = 0.35;
 const MAYBE_CAT_KG = 0.8;
 const CAT_COUNT = 6;
 
+/**
+ * O contador “vezes no dia” mudou para uma visita nova? Quando sobe; e quando volta a um número
+ * menor que não é zero — virou o dia e a caixa não mandou o zero (ex.: 8 de ontem → 1), o que
+ * perdia a 1ª visita da madrugada.
+ */
+const isVisit = (before: number | null, after: number | null) => before !== null && after !== null && after !== before && after > 0;
+
 const num = (s: HaState | undefined) => {
   if (!s) return null;
   const v = Number(s.state);
@@ -51,6 +58,7 @@ const num = (s: HaState | undefined) => {
 
 export class LitterService extends EventEmitter {
   private states = new Map<string, HaState>();
+  private lastCount = new Map<string, number>();
   private boxes: string[] = [];
   private lastRefresh = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -181,19 +189,11 @@ export class LitterService extends EventEmitter {
     if (key === SUFFIX.weight) this.weighedAt.set(prefix, this.now().getTime());
     if (key === SUFFIX.status && evt.new_state?.state === 'clean' && evt.old_state?.state !== 'clean') await this.cleanStarted(prefix);
     if (key === SUFFIX.times) {
-      const before = num(evt.old_state ?? undefined);
+      // Último número conhecido: “indisponível” no meio (nuvem/HA reconectando) não apaga a referência
+      const before = num(evt.old_state ?? undefined) ?? this.lastCount.get(prefix) ?? null;
       const after = num(evt.new_state ?? undefined);
-      // Conta quando o contador SOBE. Dois casos a mais, que perdiam a 1ª visita da madrugada:
-      // - virou o dia e a caixa não mandou o zero: o contador vai direto de ontem (ex.: 8) para 1;
-      // - o valor anterior era “indisponível” (nuvem/HA reconectando).
-      // Nesses dois, só conta se a Luna ainda tem menos visitas hoje do que a caixa diz.
-      let isNew = before !== null && after !== null && after > before;
-      if (!isNew && after !== null && after > 0 && (before === null || after < before)) {
-        const today = this.day(this.now());
-        const recent = await this.db.litterVisit.findMany({ where: { boxId: prefix, at: { gte: new Date(this.now().getTime() - 86_400_000) } } });
-        isNew = recent.filter((v) => this.day(v.at) === today).length < after;
-      }
-      if (isNew) {
+      if (after !== null) this.lastCount.set(prefix, after);
+      if (isVisit(before, after)) {
         const weight = num(this.entity(prefix, 'sensor', 'weight').state);
         const duration = num(this.entity(prefix, 'sensor', 'duration').state);
         const durationS = duration === null ? null : Math.round(duration);
@@ -474,6 +474,56 @@ export class LitterService extends EventEmitter {
     return parts.join(' ');
   }
 
+  // ---------------- Visitas perdidas (histórico do Home Assistant) ----------------
+
+  /**
+   * Relê o histórico do Home Assistant (contador, peso e duração) dos últimos dias e grava as
+   * visitas que a Luna perdeu (Luna reiniciando, conexão caída, versão antiga que não entendia a
+   * virada do dia). Não duplica: pula quando já há visita gravada a até 2 min. Devolve quantas inseriu.
+   */
+  async recoverFromHistory(hours = 72): Promise<number> {
+    if (!this.boxes.length) await this.refresh().catch(() => undefined);
+    let added = 0;
+    for (const prefix of this.boxes) {
+      const ids = { times: this.entity(prefix, 'sensor', 'times').id, weight: this.entity(prefix, 'sensor', 'weight').id, duration: this.entity(prefix, 'sensor', 'duration').id };
+      const end = this.now();
+      const start = new Date(end.getTime() - hours * 3_600_000);
+      const path = `/api/history/period/${encodeURIComponent(start.toISOString())}?end_time=${encodeURIComponent(end.toISOString())}&filter_entity_id=${[ids.times, ids.weight, ids.duration].join(',')}&no_attributes`;
+      const res = await this.ha.raw(path, { timeoutMs: 20_000 });
+      if (!res.ok) continue;
+      const lists = ((await res.json().catch(() => [])) as { entity_id?: string; state: string; last_changed: string }[][]) ?? [];
+      const series = (id: string) => {
+        const l = lists.find((x) => x[0]?.entity_id === id) ?? [];
+        return l.map((x) => ({ t: Date.parse(x.last_changed), v: Number.isFinite(Number(x.state)) && x.state !== '' ? Number(x.state) : null })).filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
+      };
+      const times = series(ids.times);
+      const weights = series(ids.weight).filter((x) => x.v !== null);
+      const durations = series(ids.duration).filter((x) => x.v !== null);
+      const known = await this.db.litterVisit.findMany({ where: { boxId: prefix, at: { gte: new Date(start.getTime() - 86_400_000) } }, orderBy: { at: 'asc' } });
+      let prev: number | null = null;
+      let lastAdded: { t: number; w: number | null; d: number | null } | null = null;
+      for (const { t, v: after } of times) {
+        if (after === null) continue; // indisponível: mantém o último número conhecido
+        const before = prev;
+        prev = after;
+        if (!isVisit(before, after)) continue;
+        if (known.some((k) => Math.abs(k.at.getTime() - t) < 2 * 60_000)) continue;
+        // Peso: o último até 8 s depois do contador. Duração: a que mudou logo depois (até 1 min), senão a última
+        const w = [...weights].reverse().find((x) => x.t <= t + 8_000)?.v ?? null;
+        const dAfter = durations.find((x) => x.t > t - 5_000 && x.t <= t + 60_000);
+        const d = dAfter?.v ?? [...durations].reverse().find((x) => x.t <= t)?.v ?? null;
+        const durationS = d === null ? null : Math.round(d);
+        if (lastAdded && t - lastAdded.t < 90_000 && lastAdded.w === w && lastAdded.d === durationS) continue;
+        lastAdded = { t, w, d: durationS };
+        await this.db.litterVisit.create({ data: { boxId: prefix, at: new Date(t), weightKg: w, durationS, catId: await this.identify(w) } });
+        console.warn(`[caixa de areia] visita recuperada do histórico: ${new Date(t).toISOString()} ${w ?? '?'} kg ${durationS ?? '?'} s`);
+        added++;
+      }
+    }
+    if (added) this.emit('update', null);
+    return added;
+  }
+
   // ---------------- Avisos periódicos ----------------
 
   /**
@@ -500,6 +550,7 @@ export class LitterService extends EventEmitter {
     void this.removeDuplicates().catch(() => undefined);
     if (this.timer) return;
     const tick = async () => {
+      await this.recoverFromHistory().catch(() => undefined);
       try {
         for (const b of await this.list()) {
           for (const c of b.cats) {

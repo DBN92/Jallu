@@ -343,6 +343,8 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   haWs.on('connected', () => {
     hub.broadcast({ type: 'ha_status', connected: true });
     devices.refresh(true).then(() => hub.broadcast({ type: 'devices_reload' })).catch(() => undefined);
+    // Voltou a falar com o HA: grava as visitas da caixa de areia que aconteceram no meio tempo
+    setTimeout(() => void litter.recoverFromHistory().catch(() => undefined), 15_000).unref();
   });
   haWs.on('disconnected', () => hub.broadcast({ type: 'ha_status', connected: false }));
 
