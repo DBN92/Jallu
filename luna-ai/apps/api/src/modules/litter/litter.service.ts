@@ -50,6 +50,8 @@ const CAT_COUNT = 6;
  */
 const isVisit = (before: number | null, after: number | null) => before !== null && after !== null && after !== before && after > 0;
 
+export type Point = { t: number; v: number | null };
+
 const num = (s: HaState | undefined) => {
   if (!s) return null;
   const v = Number(s.state);
@@ -478,51 +480,81 @@ export class LitterService extends EventEmitter {
   // ---------------- Visitas perdidas (histórico do Home Assistant) ----------------
 
   /**
-   * Relê o histórico do Home Assistant (contador, peso e duração) dos últimos dias e grava as
-   * visitas que a Luna perdeu (Luna reiniciando, conexão caída, versão antiga que não entendia a
-   * virada do dia). Não duplica: pula quando já há visita gravada a até 2 min. Devolve quantas inseriu.
+   * Grava as visitas que a Luna perdeu (Luna reiniciando, conexão caída, versão antiga que não
+   * entendia a virada do dia). Lê o histórico do Home Assistant (contador, peso e duração) e, se a
+   * nuvem Tuya estiver ligada, o registro da própria caixa (o mesmo do Diário do Smart Life) — que
+   * tem a visita mesmo quando o HA não recebeu. Não duplica: pula quando já há visita a até 2 min.
    */
-  async recoverFromHistory(hours = 72): Promise<number> {
+  async recoverFromHistory(hours = 72, log = false): Promise<number> {
     if (!this.boxes.length) await this.refresh().catch(() => undefined);
     let added = 0;
+    const end = this.now();
+    const start = new Date(end.getTime() - hours * 3_600_000);
     for (const prefix of this.boxes) {
-      const ids = { times: this.entity(prefix, 'sensor', 'times').id, weight: this.entity(prefix, 'sensor', 'weight').id, duration: this.entity(prefix, 'sensor', 'duration').id };
-      const end = this.now();
-      const start = new Date(end.getTime() - hours * 3_600_000);
-      const path = `/api/history/period/${encodeURIComponent(start.toISOString())}?end_time=${encodeURIComponent(end.toISOString())}&filter_entity_id=${[ids.times, ids.weight, ids.duration].join(',')}&no_attributes`;
-      const res = await this.ha.raw(path, { timeoutMs: 20_000 });
-      if (!res.ok) continue;
-      const lists = ((await res.json().catch(() => [])) as { entity_id?: string; state: string; last_changed: string }[][]) ?? [];
-      const series = (id: string) => {
-        const l = lists.find((x) => x[0]?.entity_id === id) ?? [];
-        return l.map((x) => ({ t: Date.parse(x.last_changed), v: Number.isFinite(Number(x.state)) && x.state !== '' ? Number(x.state) : null })).filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
-      };
-      const times = series(ids.times);
-      const weights = series(ids.weight).filter((x) => x.v !== null);
-      const durations = series(ids.duration).filter((x) => x.v !== null);
-      const known = await this.db.litterVisit.findMany({ where: { boxId: prefix, at: { gte: new Date(start.getTime() - 86_400_000) } }, orderBy: { at: 'asc' } });
-      let prev: number | null = null;
-      let lastAdded: { t: number; w: number | null; d: number | null } | null = null;
-      for (const { t, v: after } of times) {
-        if (after === null) continue; // indisponível: mantém o último número conhecido
-        const before = prev;
-        prev = after;
-        if (!isVisit(before, after)) continue;
-        if (known.some((k) => Math.abs(k.at.getTime() - t) < 2 * 60_000)) continue;
-        // Peso: o último até 8 s depois do contador. Duração: a que mudou logo depois (até 1 min), senão a última
-        const w = [...weights].reverse().find((x) => x.t <= t + 8_000)?.v ?? null;
-        const dAfter = durations.find((x) => x.t > t - 5_000 && x.t <= t + 60_000);
-        const d = dAfter?.v ?? [...durations].reverse().find((x) => x.t <= t)?.v ?? null;
-        const durationS = d === null ? null : Math.round(d);
-        if (lastAdded && t - lastAdded.t < 90_000 && lastAdded.w === w && lastAdded.d === durationS) continue;
-        lastAdded = { t, w, d: durationS };
-        await this.db.litterVisit.create({ data: { boxId: prefix, at: new Date(t), weightKg: w, durationS, catId: await this.identify(w) } });
-        console.warn(`[caixa de areia] visita recuperada do histórico: ${new Date(t).toISOString()} ${w ?? '?'} kg ${durationS ?? '?'} s`);
-        added++;
+      const notes: string[] = [];
+      try {
+        const ids = { times: this.entity(prefix, 'sensor', 'times').id, weight: this.entity(prefix, 'sensor', 'weight').id, duration: this.entity(prefix, 'sensor', 'duration').id };
+        const path = `/api/history/period/${encodeURIComponent(start.toISOString())}?end_time=${encodeURIComponent(end.toISOString())}&filter_entity_id=${[ids.times, ids.weight, ids.duration].join(',')}&no_attributes`;
+        const res = await this.ha.raw(path, { timeoutMs: 20_000 });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const lists = ((await res.json().catch(() => [])) as { entity_id?: string; state: string; last_changed: string }[][]) ?? [];
+        const series = (id: string): Point[] => {
+          const l = lists.find((x) => x[0]?.entity_id === id) ?? [];
+          return l.map((x) => ({ t: Date.parse(x.last_changed), v: x.state !== '' && Number.isFinite(Number(x.state)) ? Number(x.state) : null }));
+        };
+        const r = await this.insertFromSeries(prefix, start, series(ids.times), series(ids.weight), series(ids.duration));
+        notes.push(`Home Assistant: ${r.events} visita(s) no contador, ${r.added} nova(s)`);
+        added += r.added;
+      } catch (e) {
+        notes.push(`Home Assistant: não li o histórico (${(e as Error).message})`);
       }
+      if (this.cloud?.reportLogs) {
+        try {
+          const l = await this.cloud.reportLogs(start.getTime(), end.getTime());
+          const r = await this.insertFromSeries(prefix, start, l.times, l.weight, l.duration);
+          notes.push(`nuvem Tuya: ${r.events} visita(s) no registro, ${r.added} nova(s)`);
+          added += r.added;
+        } catch (e) {
+          notes.push(`nuvem Tuya: não li o registro (${(e as Error).message})`);
+        }
+      }
+      if (log) console.warn(`[caixa de areia] visitas perdidas (últimas ${hours} h): ${notes.join('; ')}`);
     }
     if (added) this.emit('update', null);
     return added;
+  }
+
+  /** Percorre o contador do dia e grava as visitas que ainda não existem. */
+  private async insertFromSeries(prefix: string, start: Date, timesIn: Point[], weightsIn: Point[], durationsIn: Point[]) {
+    const clean = (l: Point[]) => l.filter((x) => Number.isFinite(x.t)).sort((a, b) => a.t - b.t);
+    const times = clean(timesIn);
+    const weights = clean(weightsIn).filter((x) => x.v !== null);
+    const durations = clean(durationsIn).filter((x) => x.v !== null);
+    const known = await this.db.litterVisit.findMany({ where: { boxId: prefix, at: { gte: new Date(start.getTime() - 86_400_000) } }, orderBy: { at: 'asc' } });
+    let events = 0;
+    let added = 0;
+    let prev: number | null = null;
+    let lastAdded: { t: number; w: number | null; d: number | null } | null = null;
+    for (const { t, v: after } of times) {
+      if (after === null) continue; // indisponível: mantém o último número conhecido
+      const before = prev;
+      prev = after;
+      if (!isVisit(before, after)) continue;
+      events++;
+      if (known.some((k) => Math.abs(k.at.getTime() - t) < 2 * 60_000)) continue;
+      // Peso: o último até 8 s depois do contador. Duração: a que mudou logo depois (até 1 min), senão a última
+      const w = [...weights].reverse().find((x) => x.t <= t + 8_000)?.v ?? null;
+      const dAfter = durations.find((x) => x.t > t - 5_000 && x.t <= t + 60_000);
+      const d = dAfter?.v ?? [...durations].reverse().find((x) => x.t <= t)?.v ?? null;
+      const durationS = d === null ? null : Math.round(d);
+      if (lastAdded && t - lastAdded.t < 90_000 && lastAdded.w === w && lastAdded.d === durationS) continue;
+      lastAdded = { t, w, d: durationS };
+      const v = await this.db.litterVisit.create({ data: { boxId: prefix, at: new Date(t), weightKg: w, durationS, catId: await this.identify(w) } });
+      known.push(v);
+      console.warn(`[caixa de areia] visita recuperada: ${new Date(t).toISOString()} ${w ?? '?'} kg ${durationS ?? '?'} s`);
+      added++;
+    }
+    return { events, added };
   }
 
   // ---------------- Avisos periódicos ----------------
@@ -550,8 +582,10 @@ export class LitterService extends EventEmitter {
   start() {
     void this.removeDuplicates().catch(() => undefined);
     if (this.timer) return;
+    let first = true;
     const tick = async () => {
-      await this.recoverFromHistory().catch(() => undefined);
+      await this.recoverFromHistory(72, first).catch(() => undefined);
+      first = false;
       try {
         for (const b of await this.list()) {
           for (const c of b.cats) {
@@ -580,4 +614,6 @@ export interface LitterCloud {
   clean(): Promise<string>;
   setAuto(on: boolean, delaySeconds?: number): Promise<string>;
   autoState(): Promise<{ on: boolean; delaySeconds: number | null; delayMax: number } | null>;
+  /** Registro da caixa na nuvem (contador do dia, peso em kg, duração em s), em ms */
+  reportLogs?(startMs: number, endMs: number): Promise<{ times: Point[]; weight: Point[]; duration: Point[] }>;
 }

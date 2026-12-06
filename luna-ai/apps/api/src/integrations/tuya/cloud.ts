@@ -160,6 +160,26 @@ export class TuyaCloud {
     return Object.fromEntries((r?.properties ?? []).map((p) => [p.code, p.value]));
   }
 
+  /**
+   * Registro do que o aparelho informou (o mesmo do Diário no app Smart Life), mais antigo primeiro.
+   * Valores crus (sem a escala do modelo).
+   */
+  async reportLogs(deviceId: string, codes: string[], startMs: number, endMs: number): Promise<{ code: string; value: string; event_time: number }[]> {
+    if (!/^[a-z0-9]{10,40}$/i.test(deviceId)) throw new TuyaCloudError('Id de aparelho inválido.');
+    if (!codes.length || codes.some((c) => !/^[a-z0-9_]+$/i.test(c))) throw new TuyaCloudError('Códigos inválidos.');
+    const out: { code: string; value: string; event_time: number }[] = [];
+    let row = '';
+    for (let page = 0; page < 20; page++) {
+      // Em ordem alfabética: a assinatura da Tuya usa os parâmetros ordenados
+      const q = `codes=${codes.join(',')}&end_time=${Math.round(endMs)}${row ? `&last_row_key=${encodeURIComponent(row)}` : ''}&size=100&start_time=${Math.round(startMs)}`;
+      const r = await this.raw<{ logs?: { code: string; value: unknown; event_time: number }[]; has_more?: boolean; last_row_key?: string }>('GET', `/v2.0/cloud/thing/${deviceId}/report-logs?${q}`);
+      out.push(...(r?.logs ?? []).map((l) => ({ code: l.code, value: String(l.value), event_time: Number(l.event_time) })));
+      if (!r?.has_more || !r.last_row_key) break;
+      row = r.last_row_key;
+    }
+    return out.sort((a, b) => a.event_time - b.event_time);
+  }
+
   /** Chamada GET livre (diagnóstico de serviços novos da nuvem, ex.: controle remoto infravermelho) */
   async get<T = unknown>(path: string): Promise<T> {
     if (!/^\/v[12]\.0\/[a-z0-9_\-/?=&,.]+$/i.test(path)) throw new TuyaCloudError('Caminho inválido.');

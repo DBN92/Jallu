@@ -146,6 +146,28 @@ describe('Caixa de areia (Smart Life / Tuya)', () => {
     ]);
   });
 
+  it('sem nada no Home Assistant, recupera pelo registro da nuvem Tuya (o Diário do Smart Life)', async () => {
+    await withBox();
+    await ctx.inject('GET', '/api/litter');
+    const t = (iso: string, v: number | null) => ({ t: Date.parse(iso), v });
+    const litter = ctx.app.services.litter;
+    litter.cloud = {
+      clean: async () => '',
+      setAuto: async () => '',
+      autoState: async () => null,
+      reportLogs: async () => ({
+        times: [t('2026-12-05T23:00:00Z', 8), t('2026-12-06T04:40:02Z', 1)],
+        weight: [t('2026-12-06T04:40:02Z', 7)],
+        duration: [t('2026-12-06T04:39:22Z', 37)],
+      }),
+    };
+    clock = Date.parse('2026-12-06T12:35:00Z');
+    expect(await litter.recoverFromHistory(72, true)).toBe(1);
+    expect(await litter.recoverFromHistory()).toBe(0);
+    const b = (await ctx.inject('GET', `/api/litter/${P}`)).json;
+    expect(b.recent[0]).toMatchObject({ at: '2026-12-06T04:40:02.000Z', weightKg: 7, durationS: 37 });
+  });
+
   it('renomeia o gato e fixa o peso informado', async () => {
     await withBox();
     const cats = (await ctx.inject('GET', '/api/litter')).json[0].cats;

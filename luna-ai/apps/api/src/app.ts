@@ -297,6 +297,23 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
         await tuya.setProperty(b.id, b.auto, on);
         return `propriedade ${b.auto}${delaySeconds !== undefined && b.delay ? ` + ${b.delay.code}` : ''}`;
       },
+      reportLogs: async (startMs, endMs) => {
+        const b = await find();
+        // Códigos e escala do próprio modelo: contador do dia, peso e tempo da visita
+        const model = (await tuya.model(b.id)) as { services?: { properties?: { code: string; typeSpec?: { scale?: number; unit?: string } }[] }[] } | null;
+        const props = (model?.services ?? []).flatMap((sv) => sv.properties ?? []);
+        const pick = (exact: string, re: RegExp) => props.find((p) => p.code === exact) ?? props.find((p) => re.test(p.code));
+        const spec = { times: pick('excretion_times_day', /times/), weight: pick('cat_weight', /weight/), duration: pick('excretion_time_day', /excretion_time$|duration/) };
+        if (!spec.times) throw new Error('a caixa não informa o contador do dia');
+        const codes = Object.values(spec).filter((p): p is NonNullable<typeof p> => !!p).map((p) => p.code);
+        const logs = await tuya.reportLogs(b.id, codes, startMs, endMs);
+        const series = (p: (typeof spec)['times']) => {
+          if (!p) return [];
+          const div = 10 ** (p.typeSpec?.scale ?? 0) * (p.typeSpec?.unit?.toLowerCase() === 'g' ? 1000 : 1);
+          return logs.filter((l) => l.code === p.code).map((l) => ({ t: l.event_time, v: Number.isFinite(Number(l.value)) && l.value !== '' ? Number(l.value) / div : null }));
+        };
+        return { times: series(spec.times), weight: series(spec.weight), duration: series(spec.duration) };
+      },
       autoState: async () => {
         const b = await find();
         if (!b.auto) return null;

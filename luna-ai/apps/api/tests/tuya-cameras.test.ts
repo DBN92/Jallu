@@ -50,7 +50,18 @@ function fakeTuya(calls: string[]) {
     }
     if (url.pathname === '/v2.0/cloud/thing/caixa1234567890ab/model')
       // como o modelo real da caixa (“Casinha do Cocô”): manual_clean/auto_clean existem mas são “não usados”
-      return ok({ model: JSON.stringify({ services: [{ properties: ['switch', 'start', 'auto_clean', 'delay_clean_time', 'manual_clean', 'factory_reset', 'clean', 'empty', 'induction_clean', 'induction_delay'].map((code) => ({ code, accessMode: 'rw' })).concat([{ code: 'cat_weight', accessMode: 'ro' }]) }] }) });
+      return ok({ model: JSON.stringify({ services: [{ properties: ['switch', 'start', 'auto_clean', 'delay_clean_time', 'manual_clean', 'factory_reset', 'clean', 'empty', 'induction_clean', 'induction_delay'].map((code) => ({ code, accessMode: 'rw' })).concat([{ code: 'cat_weight', accessMode: 'ro', typeSpec: { type: 'value', scale: 1, unit: 'kg' } } as never, { code: 'excretion_times_day', accessMode: 'ro' } as never, { code: 'excretion_time_day', accessMode: 'ro', typeSpec: { type: 'value', scale: 0, unit: 's' } } as never]) }] }) });
+    if (url.pathname === '/v2.0/cloud/thing/caixa1234567890ab/report-logs') {
+      calls.push(`registro ${url.searchParams.get('codes')}`);
+      // como o Diário: 8 visitas ontem, a 1ª de hoje às 01:40 (peso cru 70 = 7,0 kg)
+      const logs = [
+        { code: 'excretion_times_day', value: '8', event_time: Date.parse('2026-12-05T23:00:00Z') },
+        { code: 'excretion_time_day', value: '37', event_time: Date.parse('2026-12-06T04:39:22Z') },
+        { code: 'cat_weight', value: '70', event_time: Date.parse('2026-12-06T04:40:02Z') },
+        { code: 'excretion_times_day', value: '1', event_time: Date.parse('2026-12-06T04:40:02Z') },
+      ];
+      return ok({ logs: url.searchParams.get('last_row_key') ? [] : logs, has_more: false });
+    }
     if (url.pathname === '/v2.0/cloud/thing/caixa1234567890ab/shadow/properties')
       return ok({ properties: [{ code: 'induction_clean', value: (globalThis as { __auto?: boolean }).__auto ?? true }, { code: 'induction_delay', value: 3 }] });
     if (url.pathname === '/v2.0/cloud/thing/caixa1234567890ab/shadow/properties/issue') {
@@ -226,6 +237,24 @@ describe('nuvem Tuya (câmeras Smart Life que o Home Assistant não suporta)', (
     } finally {
       delete (globalThis as { __tuyaFail?: boolean }).__tuyaFail;
     }
+  });
+
+  it('caixa de areia: recupera a visita perdida pelo registro da nuvem (o Diário do Smart Life)', async () => {
+    const calls: string[] = [];
+    ctx = await makeApp({ TUYA_ACCESS_ID: 'id123', TUYA_ACCESS_SECRET: 'segredo', GO2RTC_PATH: '/nao/existe/go2rtc' }, { login: true, tuyaFetch: fakeTuya(calls) });
+    const P = 'smart_cat_litter_box_ti';
+    const add = (id: string, state: string) => ctx.ha.states.set(id, { entity_id: id, state, attributes: {} });
+    add(`sensor.${P}_cat_weight`, '5.0');
+    add(`sensor.${P}_excretion_times_day`, '1');
+    add(`sensor.${P}_excretion_duration`, '37');
+    add(`button.${P}_manual_clean`, 'unknown');
+    await ctx.inject('GET', '/api/litter');
+    ctx.app.services.litter.now = () => new Date('2026-12-06T12:35:00Z');
+    const n = await ctx.app.services.litter.recoverFromHistory(72, true);
+    expect(n).toBe(1);
+    expect(calls.find((c) => c.startsWith('registro'))!.split(' ')[1]!.split(',').sort()).toEqual(['cat_weight', 'excretion_time_day', 'excretion_times_day']);
+    const b = (await ctx.inject('GET', `/api/litter/${P}`)).json;
+    expect(b.recent[0]).toMatchObject({ at: '2026-12-06T04:40:02.000Z', weightKg: 7, durationS: 37 });
   });
 
   it('limpeza manual: se a automática estava ligada, volta a ficar ligada quando a caixa termina', async () => {
