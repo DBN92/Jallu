@@ -12,6 +12,7 @@ import type { FilesService } from '../files/files.service';
 import type { SystemsService } from '../systems/systems.service';
 import type { FacesService } from '../faces/faces.service';
 import type { CarService } from '../car/car.service';
+import type { LuizaService } from '../luiza/luiza.service';
 
 export interface ToolContext {
   userId: string;
@@ -205,6 +206,32 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
   {
+    name: 'luiza_status',
+    description:
+      'Luiza, a filha do usuário (gestação ou bebê): semanas de gestação, data prevista, próximas consultas e exames, perguntas anotadas para a consulta, mala da maternidade, vacinas (da mãe e da bebê), crescimento com percentis da OMS, mamadas/fraldas/sono de hoje, remédios e marcos. Use para “quando é a próxima consulta?”, “quanto falta?”, “qual a próxima vacina?”, “quando foi a última mamada?”.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'luiza_log',
+    description:
+      'Registra algo da Luiza quando o usuário CONTAR ou PEDIR para anotar: pergunta para a obstetra/pediatra (“pergunta pra pediatra se pode dar ovo”), consulta ou exame marcado, mamada, fralda, sono, febre (temperatura), remédio dado, peso/altura/cabeça medidos, vacina tomada ou um marco (“ela sorriu hoje”). Nunca dê orientação médica: só anote.',
+    parameters: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['pergunta', 'consulta', 'exame', 'mamada', 'fralda', 'sono', 'febre', 'remedio', 'medida', 'vacina', 'marco'] },
+        text: { type: 'string', description: 'Pergunta, título da consulta/exame, nome do remédio ou da vacina, descrição do marco ou detalhe (ex.: “peito esquerdo”, “cocô”)' },
+        date: { type: 'string', description: 'Data AAAA-MM-DD (consulta/exame: a data marcada; demais: padrão hoje)' },
+        time: { type: 'string', description: 'Hora HH:MM (consulta/exame marcada, ou quando aconteceu)' },
+        place: { type: 'string', description: 'Onde (consulta/exame), se disse' },
+        value: { type: 'number', description: 'Febre: temperatura em °C · sono/mamada: minutos' },
+        weight: { type: 'number', description: 'Peso em kg (medida)' },
+        length: { type: 'number', description: 'Altura/comprimento em cm (medida)' },
+        head: { type: 'number', description: 'Perímetro da cabeça em cm (medida)' },
+      },
+      required: ['type'],
+    },
+  },
+  {
     name: 'create_automation_draft',
     description:
       'Cria um RASCUNHO de automação (não ativa). O usuário precisa revisar e confirmar na tela Automações. Gatilhos: horário fixo, pôr do sol, nascer do sol, sair/chegar em casa.',
@@ -265,6 +292,10 @@ export class ToolExecutor {
   private car: CarService | null = null;
   setCar(c: CarService) {
     this.car = c;
+  }
+  private luiza: LuizaService | null = null;
+  setLuiza(l: LuizaService) {
+    this.luiza = l;
   }
 
   private actor(ctx: ToolContext): Actor {
@@ -585,6 +616,71 @@ export class ToolExecutor {
             },
             action: { tool: 'car_fuel', ok: true, summary: `Carro: abastecimento ${r.record.liters.toLocaleString('pt-BR')} L · ${brl(r.record.total)}` },
           };
+        } catch (e) {
+          return { output: { ok: false, erro: e instanceof Error ? e.message : 'Não consegui registrar.' } };
+        }
+      }
+      case 'luiza_status': {
+        if (!this.luiza || !this.luiza.lunaAccess) return { output: { ok: false, erro: 'Os dados da Luiza ficam só no app Luiza (a Luna está sem acesso, por escolha da família).' } };
+        return { output: { ok: true, ...this.luiza.summaryFor(this.luiza.status(ctx.userId)) } };
+      }
+      case 'luiza_log': {
+        const lz = this.luiza;
+        if (!lz || !lz.lunaAccess) return { output: { ok: false, erro: 'Os dados da Luiza ficam só no app Luiza (a Luna está sem acesso, por escolha da família).' } };
+        const kind = str(args.type);
+        const txt = str(args.text).slice(0, 160);
+        const today = lz.today();
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(str(args.date)) ? str(args.date) : today;
+        const time = /^\d{2}:\d{2}$/.test(str(args.time)) ? str(args.time) : null;
+        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+        const done = (summary: string, extra: Record<string, unknown> = {}) => ({ output: { ok: true, registrado: summary, ...extra }, action: { tool: 'luiza_log', ok: true, summary: `${lz.name}: ${summary}` } });
+        try {
+          switch (kind) {
+            case 'pergunta':
+              if (!txt) return { output: { ok: false, erro: 'Qual é a pergunta?' } };
+              lz.addQuestion(txt, ctx.userId);
+              return done(`pergunta anotada: “${txt}”`);
+            case 'consulta':
+            case 'exame':
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(str(args.date))) return { output: { ok: false, erro: 'Pergunte a data da consulta/exame.' } };
+              lz.addAgenda({ kind, title: txt || (kind === 'consulta' ? 'Consulta' : 'Exame'), date, time, place: str(args.place).slice(0, 60) || null, note: null }, ctx.userId);
+              return done(`${txt || kind} em ${date}${time ? ` às ${time}` : ''}`);
+            case 'medida': {
+              const r = lz.addGrowth({ date, weight: num(args.weight), length: num(args.length), head: num(args.head) }, ctx.userId);
+              const g = r.status.growth.find((x) => x.id === r.item.id);
+              return done('medidas', { percentil_peso: g?.pWeight, percentil_altura: g?.pLength, percentil_cabeca: g?.pHead });
+            }
+            case 'vacina': {
+              const st = lz.status();
+              const n = txt.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+              const v = st.vaccines.find((x) => x.level !== 'done' && n && x.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(n.split(' ')[0]!));
+              if (!v) return { output: { ok: false, erro: 'Não achei essa vacina pendente no calendário. Peça para marcar no app Luiza.' } };
+              lz.setVaccine(v.id, date, ctx.userId);
+              return done(`vacina ${v.name} em ${date}`);
+            }
+            case 'marco':
+              if (!txt) return { output: { ok: false, erro: 'Qual foi o marco?' } };
+              lz.addMilestone({ date, text: txt }, ctx.userId);
+              return done(`marco: ${txt}`);
+            case 'mamada':
+            case 'fralda':
+            case 'sono':
+            case 'febre':
+            case 'remedio': {
+              if (kind === 'febre' && !num(args.value)) return { output: { ok: false, erro: 'Qual foi a temperatura?' } };
+              let medId: string | null = null;
+              if (kind === 'remedio') {
+                const n = txt.toLowerCase();
+                medId = lz.status().meds.find((m) => n && m.name.toLowerCase().includes(n.split(' ')[0]!))?.id ?? null;
+              }
+              const at = time ? lz.localIso(date, time) : null;
+              lz.addLog({ kind, at, value: num(args.value), detail: txt || null, medId }, ctx.userId);
+              const med = medId ? lz.status().meds.find((m) => m.id === medId) : null;
+              return done(`${kind}${txt ? ` (${txt})` : ''}${num(args.value) ? ` · ${num(args.value)}` : ''}`, med?.nextAt ? { proxima_dose: med.nextAt } : {});
+            }
+            default:
+              return { output: { ok: false, erro: 'Tipo de registro desconhecido.' } };
+          }
         } catch (e) {
           return { output: { ok: false, erro: e instanceof Error ? e.message : 'Não consegui registrar.' } };
         }

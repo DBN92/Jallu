@@ -277,6 +277,7 @@ export type ServerEvent =
   | { type: 'lists_update' }
   /** Carro: km, plano ou serviços mudaram */
   | { type: 'car_update' }
+  | { type: 'luiza_update' }
   /** Alguém chegou ou saiu de casa */
   | { type: 'people_update' }
   /** Acontecimento numa câmera vigiada (garagem): mudança de estado, aviso ou movimento à noite */

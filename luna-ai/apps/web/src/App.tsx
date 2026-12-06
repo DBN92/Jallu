@@ -18,6 +18,7 @@ import { useCameras } from './stores/cameras';
 import { useRecados } from './stores/recados';
 import { useLists } from './stores/lists';
 import { useCar } from './stores/car';
+import { useLuiza } from './stores/luiza';
 import { usePeople } from './stores/people';
 import { nativeApp } from './lib/native';
 import { RecadosLayer } from './components/Recados';
@@ -70,6 +71,8 @@ const SystemsPage = lazy(() => import('./pages/SystemsPage'));
 const House3DPage = lazy(() => import('./pages/House3DPage'));
 const CarPage = lazy(() => import('./pages/CarPage'));
 const CarApp = lazy(() => import('./pages/CarApp'));
+const LuizaPage = lazy(() => import('./pages/LuizaPage'));
+const LuizaApp = lazy(() => import('./pages/LuizaApp'));
 const TvApp = lazy(() => import('./tv/TvApp'));
 const TvPanel = lazy(() => import('./tv/TvPanel'));
 
@@ -98,6 +101,7 @@ function useRealtimeConnection(enabled: boolean) {
         else if (e.type === 'recados_update') void useRecados.getState().load();
         else if (e.type === 'lists_update') void useLists.getState().load();
         else if (e.type === 'car_update') void useCar.getState().load();
+        else if (e.type === 'luiza_update') void useLuiza.getState().load();
         else if (e.type === 'people_update') void usePeople.getState().load();
         else if (e.type === 'washer_update') reloadWasher();
         else if (e.type === 'washer_done') {
@@ -219,6 +223,13 @@ export default function App() {
         <CarApp />
       </Suspense>
     );
+  // App separado da Luiza (iPhones da mamãe e do papai)
+  if (location.pathname.startsWith('/luiza/app'))
+    return (
+      <Suspense fallback={<Splash />}>
+        <LuizaApp />
+      </Suspense>
+    );
   if (tv)
     return (
       <Suspense fallback={<Splash />}>
@@ -259,6 +270,7 @@ export default function App() {
             <Route path="gravacoes" element={<RecordingsPage />} />
             <Route path="sistemas" element={<SystemsPage />} />
             <Route path="carro" element={<CarPage />} />
+            <Route path="luiza" element={<LuizaPage />} />
             <Route path="clima" element={<WeatherPage />} />
             <Route path="memoria" element={<MemoryPage />} />
             <Route path="automacoes" element={<AutomationsPage />} />

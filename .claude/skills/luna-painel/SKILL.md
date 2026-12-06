@@ -76,6 +76,17 @@ primeiro filho de `.pn-home`) e `LiveBgSettings.tsx` (Ajustes › Tema). Escolha
 desenhando em resolução baixa e respeitando `still` (Reduzir animações). Vidro fosco nos
 botões: classe `.pn-glass` na `.pn-home`, só com fundo ligado, `luna.liveBgGlass` e sem Reduzir animações.
 
+## Luiza (filha: gestação e bebê)
+
+Módulo `modules/luiza/` (API) e `components/luiza/` (tela). Página `/luiza` no tablet (três colunas,
+`Page wide`) e app separado `/luiza/app` (manifesto `luiza.webmanifest`, ícone em `public/luiza/`).
+Fase vem da data prevista (`profile.due`) até registrar o nascimento. Mamãe e papai usam cada um o seu
+login; cada usuário escolhe “Mamãe” ou “Papai” uma vez e isso aparece em cada registro (`by`).
+Curvas de crescimento: tabelas oficiais da OMS para meninas em `luiza.who-data.ts` (LMS por dia).
+Calendário de vacinas do SUS é ponto de partida editável; a tela sempre manda conferir com a caderneta
+e o médico. A Luna só anota (`luiza_log`) e consulta (`luiza_status`), nunca orienta tratamento; pode
+ser desligada nos ajustes do app (`lunaAccess`). Instalar app: `CarInstallSheet`/`InstallGuide` com `app`.
+
 ## Armadilhas do iPhone (já aconteceram)
 
 - **Janela por baixo da barra:** janelas sempre com `createPortal(..., document.body)`.
@@ -88,6 +99,7 @@ botões: classe `.pn-glass` na `.pn-home`, só com fundo ligado, `luna.liveBgGla
   `/carro/app` em `apps/api/src/app.ts`) e a rota entra em `navigateFallbackDenylist`.
   Cada app instalado tem login e inscrição de avisos próprios.
 - `font-size: 16px` em todo campo (menos que isso o iPhone dá zoom).
+- `useEffect(() => el.scrollTo(...))` sem chaves: o Chrome novo devolve uma Promise e o React quebra. Sempre com chaves.
 
 ## Módulo novo (receita)
 

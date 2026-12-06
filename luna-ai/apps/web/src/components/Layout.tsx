@@ -83,6 +83,6 @@ function Dock() {
 }
 
 /** Contêiner rolável padrão para as páginas secundárias. */
-export function Page({ children }: { children: React.ReactNode }) {
-  return <div className="dock-pad mx-auto w-full max-w-4xl flex-1 overflow-y-auto px-4 pt-safe pb-6 md:px-8 md:pb-6 md:pt-8">{children}</div>;
+export function Page({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+  return <div className={`dock-pad mx-auto w-full ${wide ? 'max-w-[1240px]' : 'max-w-4xl'} flex-1 overflow-y-auto px-4 pt-safe pb-6 md:px-8 md:pb-6 md:pt-8`}>{children}</div>;
 }

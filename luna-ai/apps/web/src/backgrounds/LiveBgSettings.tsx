@@ -5,7 +5,7 @@ import { useSettings } from '../stores/settings';
 import { LIVE_BGS, type LiveBgChoice, type LiveBgId } from './catalog';
 
 /** Ajustes › Tema: fundo animado da tela inicial (fica salvo neste aparelho). */
-export function LiveBgSettings({ inCarApp }: { inCarApp?: boolean } = {}) {
+export function LiveBgSettings({ inCarApp, appName = 'Carro' }: { inCarApp?: boolean; appName?: string } = {}) {
   const choice = useSettings((s) => s.liveBg);
   const setChoice = useSettings((s) => s.setLiveBg);
   const strength = useSettings((s) => s.liveBgStrength);
@@ -42,7 +42,7 @@ export function LiveBgSettings({ inCarApp }: { inCarApp?: boolean } = {}) {
       <p className="text-sm text-white">Fundo animado</p>
       <p className="text-xs text-white/45">
         {inCarApp ? (
-          'Movimento atrás dos cartões do app do Carro. Fica salvo só neste app.'
+          `Movimento atrás dos cartões do app ${appName}. Fica salvo só neste app.`
         ) : (
           <>
             Movimento atrás dos cartões da tela inicial, no tema Painel. Fica salvo só neste aparelho.

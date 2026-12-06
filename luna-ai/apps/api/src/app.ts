@@ -68,6 +68,8 @@ import { WasherService } from './modules/washer/washer.service';
 import { CarService } from './modules/car/car.service';
 import { carRoutes } from './modules/car/car.routes';
 import { readPump } from './modules/car/car.reader';
+import { LuizaService } from './modules/luiza/luiza.service';
+import { luizaRoutes } from './modules/luiza/luiza.routes';
 import { washerRoutes } from './modules/washer/washer.routes';
 import { houseRoutes } from './modules/house/house.routes';
 import { photosRoutes } from './modules/photos/photos.routes';
@@ -221,6 +223,11 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   car.changed = () => hub.broadcast({ type: 'car_update' });
   car.readPump = (jpeg) => readPump(jpeg, { baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_VISION_MODEL, fetch: deps.fetch?.openai });
   tools.setCar(car);
+  // Luiza: avisos vão para o app “Luiza” dos iPhones da mamãe e do papai (se instalado), senão para todos
+  const luiza = new LuizaService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test' ? { due: '2027-01-27' } : null);
+  luiza.notify = (title, body, tag) => void push.broadcastPreferring('Luiza', { title, body, url: '/luiza/app', tag, icon: '/luiza/icon-192.png' }).catch(() => undefined);
+  luiza.changed = () => hub.broadcast({ type: 'luiza_update' });
+  tools.setLuiza(luiza);
   people.notify = (title, body) => void push.broadcast({ title, body, url: '/', tag: 'pessoas' }).catch(() => undefined);
   // Caixa de areia: entidades com cartão próprio (ficam fora da lista de aparelhos)
   const litter = new LitterService(db, ha, actionLogs, env.TZ);
@@ -346,7 +353,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, systems, car, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;
@@ -447,6 +454,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(litterRoutes);
   await app.register(washerRoutes);
   await app.register(carRoutes);
+  await app.register(luizaRoutes);
   await app.register(houseRoutes);
   await app.register(photosRoutes);
   await app.register(recordingsRoutes);
@@ -481,6 +489,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         .replace(/<link rel="apple-touch-icon" href="[^"]*"/, '<link rel="apple-touch-icon" href="/carro/icon-180.png"')
         .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*"/, '$1Carro"')
         .replace(/<title>[^<]*<\/title>/, '<title>Carro</title>');
+    // App separado da Luiza, do mesmo jeito
+    const luizaHtml = () =>
+      readFileSync(resolve(webDist, 'index.html'), 'utf8')
+        .replace(/<link rel="manifest" href="[^"]*"/, '<link rel="manifest" href="/luiza.webmanifest"')
+        .replace(/<link rel="apple-touch-icon" href="[^"]*"/, '<link rel="apple-touch-icon" href="/luiza/icon-180.png"')
+        .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*"/, '$1Luiza"')
+        .replace(/<title>[^<]*<\/title>/, '<title>Luiza</title>');
+    app.get('/luiza/app', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(luizaHtml()));
+    app.get('/luiza/app/*', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(luizaHtml()));
     app.get('/carro/app', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(carHtml()));
     app.get('/carro/app/*', (_req, reply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(carHtml()));
     app.get('/*', (req, reply) => {
@@ -497,6 +514,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       app.services.litter.start();
       app.services.systems.start();
       app.services.car.start();
+      app.services.luiza.start();
       app.services.files.start();
       app.services.faces.start();
     }
@@ -529,6 +547,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     await app.services.directCameras.close();
     app.services.systems.stop();
     app.services.car.stop();
+    app.services.luiza.stop();
     app.services.files.stop();
     app.services.faces.stop();
     await db.$disconnect();

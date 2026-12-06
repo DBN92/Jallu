@@ -62,7 +62,7 @@ function PhotoPick({ file, onPick }: { file: File | null; onPick: (f: File | nul
   );
 }
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children, module = 'Carro' }: { title: string; onClose: () => void; children: ReactNode; module?: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -74,7 +74,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     <div className="cr-shade" onClick={onClose}>
       <div className="cr-sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="cr-sh">
-          <div className="cr-label">Carro · {title}</div>
+          <div className="cr-label">{module} · {title}</div>
           <button className="cr-x" onClick={onClose} aria-label="Fechar">
             <X size={16} />
           </button>

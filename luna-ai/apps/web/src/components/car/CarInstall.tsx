@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, Share, Smartphone, SquarePlus } from 'lucide-react';
 import { isIOS, isStandalone } from '../../hooks/speech';
@@ -7,13 +7,31 @@ import { Sheet } from './CarSheets';
 
 export const carAppUrl = () => `${window.location.origin}/carro/app?instalar=1`;
 
+/** Um app separado da Luna na tela de início (Carro, Luiza…) */
+export interface AppInfo {
+  name: string;
+  path: string;
+  blurb: ReactNode;
+  skipKey: string;
+}
+export const CARRO_APP: AppInfo = {
+  name: 'Carro',
+  path: '/carro/app',
+  blurb: (
+    <>
+      O app <b>Carro</b> fica na tela de início do celular, com ícone e avisos próprios (óleo, seguro, IPVA). Mesma conta da Luna.
+    </>
+  ),
+  skipKey: 'carro-install-skip',
+};
+
 /**
  * Na Luna: instalar o app do Carro no celular. No tablet, um QR Code para a câmera do iPhone (abre
  * direto no Safari); no próprio iPhone, abre a página de instalação; dentro do app da Luna o iPhone
  * não deixa instalar outro app, então copia o endereço para colar no Safari.
  */
-export function CarInstallSheet({ onClose }: { onClose: () => void }) {
-  const url = carAppUrl();
+export function CarInstallSheet({ onClose, app = CARRO_APP }: { onClose: () => void; app?: AppInfo }) {
+  const url = `${window.location.origin}${app.path}?instalar=1`;
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const ios = isIOS();
@@ -30,9 +48,9 @@ export function CarInstallSheet({ onClose }: { onClose: () => void }) {
     }
   };
   return (
-    <Sheet title="App no celular" onClose={onClose}>
+    <Sheet title="App no celular" onClose={onClose} module={app.name}>
       <p className="cr-note" style={{ marginTop: 0 }}>
-        O app <b>Carro</b> fica na tela de início do celular, com ícone e avisos próprios (óleo, seguro, IPVA). Mesma conta da Luna.
+        {app.blurb}
       </p>
       {ios && !inApp ? (
         <button className="cr-go" onClick={() => (window.location.href = url)}>
@@ -80,11 +98,11 @@ export function CarInstallSheet({ onClose }: { onClose: () => void }) {
  * No app do Carro aberto no navegador: como pôr na tela de início. No Android, o botão Instalar do
  * Chrome; no iPhone, o caminho pelo Compartilhar do Safari (o iPhone não tem botão para isso).
  */
-export function InstallGuide() {
+export function InstallGuide({ app = CARRO_APP }: { app?: AppInfo }) {
   const forced = new URLSearchParams(window.location.search).has('instalar');
   const [hidden, setHidden] = useState(() => {
     try {
-      return !forced && !!localStorage.getItem('carro-install-skip');
+      return !forced && !!localStorage.getItem(app.skipKey);
     } catch {
       return false;
     }
@@ -97,7 +115,7 @@ export function InstallGuide() {
   if (!ios && !android) return null;
   const skip = () => {
     try {
-      localStorage.setItem('carro-install-skip', '1');
+      localStorage.setItem(app.skipKey, '1');
     } catch {
       /* sem armazenamento */
     }
@@ -106,7 +124,7 @@ export function InstallGuide() {
   return (
     <div className="cr-card cr-install">
       <div className="cr-label">
-        Instalar o app Carro
+        Instalar o app {app.name}
         <button onClick={skip}>Agora não</button>
       </div>
       {ios ? (
@@ -118,7 +136,7 @@ export function InstallGuide() {
             Escolha <SquarePlus size={16} /> <b>Adicionar à Tela de Início</b>
           </li>
           <li>
-            Toque em <b>Adicionar</b> — o ícone Carro aparece na tela de início
+            Toque em <b>Adicionar</b> — o ícone {app.name} aparece na tela de início
           </li>
         </ol>
       ) : (
