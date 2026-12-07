@@ -72,6 +72,21 @@ describe.skipIf(!existsSync(FF))('câmeras diretas: saídas sob demanda', () => 
     expect(args(svc)).toContain('gesture.jpg');
   }, 60_000);
 
+  it('só fotos: decodifica apenas quadros-chave; com vídeo, volta ao normal', async () => {
+    svc = new DirectCamerasService(db, FF, synthetic);
+    await svc.snapshot(ID);
+    expect(args(svc)).toContain('nokey');
+    await svc.startStream(ID);
+    expect(args(svc)).not.toContain('nokey');
+  }, 60_000);
+
+  it('câmera fora do ar: depois de 3 falhas, para de tentar a cada foto', async () => {
+    let opened = 0;
+    svc = new DirectCamerasService(db, FF, () => (opened++, ['-i', '/nao/existe']));
+    for (let i = 0; i < 6; i++) await expect(svc.snapshot(ID)).rejects.toThrow();
+    expect(opened).toBe(3);
+  }, 60_000);
+
   it('desliga tudo quando nada é pedido', async () => {
     svc = new DirectCamerasService(db, FF, synthetic);
     await svc.snapshot(ID);

@@ -54,11 +54,14 @@ const parseZone = (z: string | null): Zone | null => {
   }
 };
 
+const DOWN_AFTER = 3;
+const DOWN_MS = 5 * 60_000;
+
 type Row = { id: string; name: string; url: string; username: string | null; password: string | null; transport: string; onvifPort: number | null; gestureZone: string | null };
 
 /** O que quem chama precisa da sessão: só a foto, o vídeo ao vivo (HLS) ou os quadros de gestos */
 type Need = 'snap' | 'hls' | 'gesture';
-/** Saídas opcionais do ffmpeg (a foto de 1/s é sempre gerada) */
+/** Saídas opcionais do ffmpeg (a foto é sempre gerada) */
 interface Outputs {
   hls: boolean;
   gesture: boolean;
@@ -277,6 +280,7 @@ export class DirectCamerasService {
     if (input.transport) data.transport = input.transport;
     const r = await this.db.directCamera.update({ where: { id: cur.id }, data });
     this.onvif.delete(DIRECT_PREFIX + id);
+    this.down.delete(DIRECT_PREFIX + id);
     await this.stop(DIRECT_PREFIX + id); // reabre com a nova configuração
     return this.info(r);
   }
@@ -460,11 +464,16 @@ export class DirectCamerasService {
     });
     const url = src.url;
     const scale = "scale=w='min(960,iw)':h=-2";
+    // Só fotos: decodifica apenas os quadros-chave (um a cada poucos segundos). A nuvem Tuya pode demorar a mandá-los.
+    const keyOnly = !out.hls && !out.gesture && !src.tuya;
     const args = [
       '-hide_banner',
       '-nostdin',
       '-loglevel',
       'error',
+      // Uma linha só nos filtros: em algumas câmeras HEVC as paralelas disparam e ocupam metade do processador
+      '-filter_threads', '1',
+      ...(keyOnly ? ['-skip_frame', 'nokey'] : []),
       ...this.input(url, src.tcp || r.transport === 'tcp' ? 'tcp' : 'udp'),
       // Vídeo H.264 leve (toca em tudo); 10 quadros/s, largura até 960 px — só enquanto alguém assiste
       ...(out.hls
@@ -478,8 +487,8 @@ export class DirectCamerasService {
             '-hls_segment_filename', join(dir, 'seg%05d.ts'), join(dir, 'index.m3u8'),
           ]
         : []),
-      // Foto atual, 1 por segundo
-      '-map', '0:v:0', '-vf', `fps=1,${scale}`, '-q:v', '6', '-f', 'image2', '-update', '1', join(dir, 'latest.jpg'),
+      // Foto atual: 1 por segundo, ou a cada quadro-chave
+      '-map', '0:v:0', ...(keyOnly ? ['-vf', scale, '-fps_mode', 'passthrough'] : ['-vf', `fps=1,${scale}`]), '-q:v', '6', '-f', 'image2', '-update', '1', join(dir, 'latest.jpg'),
       // Quadros para gestos: 4 por segundo, só a área escolhida, até 1280 px (a mão fica maior) — só enquanto analisados
       ...(out.gesture
         ? ['-map', '0:v:0', '-vf', `fps=4,${zoneCrop(parseZone(r.gestureZone))}scale='min(1280,iw)':-2`, '-q:v', '5', '-f', 'image2', '-update', '1', join(dir, 'gesture.jpg')]
@@ -561,9 +570,21 @@ export class DirectCamerasService {
     }
   }
 
+  /** Câmeras que não respondem: depois de algumas falhas, as fotos só tentam de novo de tempos em tempos */
+  private down = new Map<string, { fails: number; until: number; error: unknown }>();
+
   async snapshot(entityId: string): Promise<Response> {
-    const file = await this.sessionFile(entityId, 'snap', 'latest.jpg', 25_000);
-    const body = await readFile(file);
+    const down = this.down.get(entityId);
+    if (down && Date.now() < down.until) throw down.error;
+    let body: Buffer;
+    try {
+      body = await readFile(await this.sessionFile(entityId, 'snap', 'latest.jpg', 25_000));
+      this.down.delete(entityId);
+    } catch (error) {
+      const fails = (down?.fails ?? 0) + 1;
+      this.down.set(entityId, { fails, until: fails >= DOWN_AFTER ? Date.now() + DOWN_MS : 0, error });
+      throw error;
+    }
     return new Response(body, { status: 200, headers: { 'content-type': 'image/jpeg' } });
   }
 
@@ -576,7 +597,7 @@ export class DirectCamerasService {
     if (s && !s.exited) {
       const file = join(s.dir, 'latest.jpg');
       const st = await stat(file).catch(() => null);
-      if (st && st.size > 0 && Date.now() - st.mtimeMs < 5000) return readFile(file);
+      if (st && st.size > 0 && Date.now() - st.mtimeMs < 8000) return readFile(file);
     }
     const ff = this.ffmpegPath();
     if (!ff) throw new AppError(503, 'ffmpeg não está instalado no servidor.', 'no_ffmpeg');
@@ -619,6 +640,7 @@ export class DirectCamerasService {
 
   async startStream(entityId: string): Promise<{ url: string; token: string }> {
     await this.sessionFile(entityId, 'hls', 'index.m3u8', 30_000);
+    this.down.delete(entityId); // abrir o vídeo sempre tenta; se deu certo, as fotos voltam já
     return { url: 'index.m3u8', token: entityId };
   }
 
