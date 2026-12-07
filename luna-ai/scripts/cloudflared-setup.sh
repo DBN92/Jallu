@@ -6,7 +6,7 @@ source "$(dirname "$0")/lib.sh"
 [ "$(id -u)" -eq 0 ] || fail "Rode com sudo: sudo bash scripts/cloudflared-setup.sh"
 
 DIR="${CLOUDFLARED_DIR:-/DATA/AppData/cloudflared}"
-BIN="$DIR/cloudflared"; TOKEN_FILE="$DIR/tunnel-token"; UNIT=/etc/systemd/system/cloudflared-luna.service
+BIN="$DIR/cloudflared"; TOKEN_FILE="$DIR/tunnel-token"
 
 case "$(uname -m)" in x86_64|amd64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; *) fail "Arquitetura não suportada: $(uname -m)";; esac
 
@@ -42,26 +42,7 @@ if [ -n "$TOKEN" ]; then
 fi
 [ -s "$TOKEN_FILE" ] || fail "Nenhum token informado."
 
-cat > "$UNIT" <<UNITEOF
-[Unit]
-Description=Cloudflare Tunnel (conector nativo)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-ExecStart=$BIN --no-autoupdate tunnel run --token-file $TOKEN_FILE
-Restart=always
-RestartSec=5
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=$DIR
-PrivateTmp=true
-
-[Install]
-WantedBy=multi-user.target
-UNITEOF
+write_cloudflared_unit "$DIR"
 systemctl daemon-reload
 systemctl enable --now cloudflared-luna >/dev/null 2>&1 || true
 systemctl restart cloudflared-luna
@@ -72,6 +53,7 @@ else
   warn "Ainda não vi a conexão registrada. Últimas linhas do log:"
   journalctl -u cloudflared-luna -n 15 --no-pager 2>/dev/null || true
 fi
+bash "$(dirname "$0")/tunnel-watch-setup.sh" || warn "Vigia do túnel não instalado (rode: sudo bash scripts/tunnel-watch-setup.sh)"
 echo
 echo "Próximo passo: no painel do túnel › Public Hostname › Add:"
 echo "  luna.SEUDOMINIO › HTTP › 127.0.0.1:$(luna_port)"

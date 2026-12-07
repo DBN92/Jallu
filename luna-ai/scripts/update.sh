@@ -28,6 +28,10 @@ bash scripts/piper-setup.sh --if-missing || warn "Voz da Luna não instalada —
 bash scripts/go2rtc-setup.sh --if-missing || warn "go2rtc não instalado — câmeras Smart Life só por RTSP/HLS da nuvem (rode: sudo bash scripts/go2rtc-setup.sh)"
 bash scripts/recordings-setup.sh || warn "Pasta das gravações não preparada (rode: sudo bash scripts/recordings-setup.sh)"
 node apps/api/scripts/migrate.mjs
+# Vigia do túnel da Cloudflare (religa depois de falta de energia); precisa de root
+if [ "$(id -u)" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+  bash scripts/tunnel-watch-setup.sh || warn "Vigia do túnel não instalado (rode: sudo bash scripts/tunnel-watch-setup.sh)"
+fi
 if has_systemd_unit; then as_root systemctl restart "$LUNA_SERVICE"
 elif has_user_unit; then systemctl --user restart "$LUNA_SERVICE"
 elif has_pm2_app; then pm2 restart "$LUNA_SERVICE" --update-env >/dev/null

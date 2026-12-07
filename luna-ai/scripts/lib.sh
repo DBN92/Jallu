@@ -78,3 +78,34 @@ http_status() {
   if command -v curl >/dev/null 2>&1; then code="$(curl -s -o /dev/null -m 4 -w '%{http_code}' "$url" 2>/dev/null || true)"; echo "${code:-000}"
   else echo "?"; fi
 }
+
+# Serviço do conector nativo da Cloudflare. Resistente a falta de energia: espera o disco /DATA e a
+# rede, nunca desiste de tentar de novo (StartLimitIntervalSec=0) e expõe /ready só no próprio
+# servidor (127.0.0.1) para o vigia do túnel saber se está conectado de verdade.
+CLOUDFLARED_UNIT=/etc/systemd/system/cloudflared-luna.service
+CLOUDFLARED_METRICS=127.0.0.1:20241
+write_cloudflared_unit() {
+  local dir="$1"
+  cat > "$CLOUDFLARED_UNIT" <<UNITEOF
+[Unit]
+Description=Cloudflare Tunnel (conector nativo)
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=$dir
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=$dir/cloudflared --no-autoupdate tunnel --metrics $CLOUDFLARED_METRICS run --token-file $dir/tunnel-token
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=$dir
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNITEOF
+}
