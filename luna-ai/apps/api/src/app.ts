@@ -216,7 +216,8 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   chat.setPeople(people);
   people.on('update', () => hub.broadcast({ type: 'people_update' }));
   cameras.notify = (title, body) => void push.broadcast({ title, body, url: '/cameras', tag: 'camera-alerta' }).catch(() => undefined);
-  systems.notify = (title, body, tag) => void push.broadcast({ title, body, url: '/sistemas', tag }).catch(() => undefined);
+  // Sistema fora do ar: só pelo app da Luna (nunca pelo Carro ou pela Luiza)
+  systems.notify = (title, body, tag) => void push.broadcast({ title, body, url: '/sistemas', tag }, { app: 'Luna', strict: true }).catch(() => undefined);
   // Carro: avisos de manutenção vão para o app “Carro” do celular (se instalado), senão para todos
   const car = new CarService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test');
   car.notify = (title, body, tag) => void push.broadcastPreferring('Carro', { title, body, url: '/carro/app', tag, icon: '/carro/icon-192.png' }).catch(() => undefined);

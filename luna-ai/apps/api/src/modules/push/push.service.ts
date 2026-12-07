@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import webpush from "web-push";
-import type { Db } from "../../lib/db";
-import { badRequest } from "../../lib/errors";
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import webpush from 'web-push';
+import type { Db } from '../../lib/db';
+import { badRequest } from '../../lib/errors';
 
 export interface PushMessage {
   title: string;
@@ -16,23 +16,14 @@ export interface PushMessage {
 }
 
 /** Apps instalados à parte na tela de início (cada um tem a sua inscrição de avisos) */
-export type PushApp = "Luna" | "Carro" | "Luiza";
+export type PushApp = 'Luna' | 'Carro' | 'Luiza';
 /** O rótulo é “Carro · iPhone”, “Luiza · iPhone” ou só “iPhone” (o app da Luna) */
-export const appOfLabel = (label: string | null): PushApp =>
-  /^Carro\b/.test(label ?? "")
-    ? "Carro"
-    : /^Luiza\b/.test(label ?? "")
-      ? "Luiza"
-      : "Luna";
+export const appOfLabel = (label: string | null): PushApp => (/^Carro\b/.test(label ?? '') ? 'Carro' : /^Luiza\b/.test(label ?? '') ? 'Luiza' : 'Luna');
 
-type Sender = (
-  sub: { endpoint: string; keys: { p256dh: string; auth: string } },
-  payload: string,
-) => Promise<unknown>;
+type Sender = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string) => Promise<unknown>;
 
 /** Só serviços de push dos navegadores (Apple, Google, Mozilla, Microsoft): nada de endereço qualquer */
-const PUSH_HOSTS =
-  /^https:\/\/([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
+const PUSH_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
 
 /**
  * Avisos no celular (Web Push do app instalado). As chaves (VAPID) são criadas na primeira vez e
@@ -52,11 +43,9 @@ export class PushService {
     private readonly log: (msg: string) => void = () => {},
   ) {
     // A Apple recusa remetente “@localhost” (erro BadJwtToken); o endereço público da casa serve
-    const subject = publicUrl?.startsWith("https://")
-      ? new URL(publicUrl).origin
-      : "mailto:avisos@luna-assistente.app";
-    const file = join(dataDir, "vapid.json");
-    if (existsSync(file)) this.keys = JSON.parse(readFileSync(file, "utf8"));
+    const subject = publicUrl?.startsWith('https://') ? new URL(publicUrl).origin : 'mailto:avisos@luna-assistente.app';
+    const file = join(dataDir, 'vapid.json');
+    if (existsSync(file)) this.keys = JSON.parse(readFileSync(file, 'utf8'));
     else {
       this.keys = webpush.generateVAPIDKeys();
       try {
@@ -75,7 +64,7 @@ export class PushService {
             privateKey: this.keys.privateKey,
           },
           TTL: 6 * 3600,
-          urgency: "high",
+          urgency: 'high',
         }));
   }
 
@@ -83,13 +72,8 @@ export class PushService {
     return this.keys.publicKey;
   }
 
-  async subscribe(
-    userId: string,
-    sub: { endpoint: string; keys: { p256dh: string; auth: string } },
-    label: string | null,
-  ) {
-    if (!PUSH_HOSTS.test(sub.endpoint))
-      throw badRequest("Endereço de notificação não reconhecido.");
+  async subscribe(userId: string, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, label: string | null) {
+    if (!PUSH_HOSTS.test(sub.endpoint)) throw badRequest('Endereço de notificação não reconhecido.');
     await this.db.pushSubscription.upsert({
       where: { endpoint: sub.endpoint },
       create: {
@@ -134,26 +118,27 @@ export class PushService {
       userId?: string;
       app?: PushApp;
       onlyEndpoint?: string;
+      /** só esse app, sem cair para outro (ex.: sistema fora do ar só pela Luna) */
+      strict?: boolean;
     } = {},
   ) {
     const all = await this.db.pushSubscription.findMany({
       where: opts.userId ? { userId: opts.userId } : {},
-      orderBy: { createdAt: "desc" },
+      orderBy: { createdAt: 'desc' },
     });
     if (opts.onlyEndpoint)
       return this.deliver(
         msg,
         all.filter((s) => s.endpoint === opts.onlyEndpoint),
       );
-    const want = opts.app ?? "Luna";
+    const want = opts.app ?? 'Luna';
     const byUser = new Map<string, typeof all>();
-    for (const s of all)
-      byUser.set(s.userId, [...(byUser.get(s.userId) ?? []), s]);
+    for (const s of all) byUser.set(s.userId, [...(byUser.get(s.userId) ?? []), s]);
     const subs: typeof all = [];
     for (const list of byUser.values()) {
       const own = list.filter((s) => appOfLabel(s.label) === want);
-      const main = list.filter((s) => appOfLabel(s.label) === "Luna");
-      subs.push(...(own.length ? own : main.length ? main : list.slice(0, 1)));
+      const main = list.filter((s) => appOfLabel(s.label) === 'Luna');
+      subs.push(...(own.length || opts.strict ? own : main.length ? main : list.slice(0, 1)));
     }
     return this.deliver(
       msg,
@@ -176,10 +161,7 @@ export class PushService {
     await Promise.all(
       subs.map(async (s) => {
         try {
-          await this.send(
-            { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-            JSON.stringify(msg),
-          );
+          await this.send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg));
           sent++;
         } catch (err) {
           const e = err as {
@@ -188,14 +170,10 @@ export class PushService {
             message?: string;
           };
           const code = e.statusCode;
-          const why =
-            `${s.label ?? "aparelho"}: ${code ? `${code} ${String(e.body ?? "").slice(0, 120)}` : (e.message ?? "sem conexão")}`.trim();
+          const why = `${s.label ?? 'aparelho'}: ${code ? `${code} ${String(e.body ?? '').slice(0, 120)}` : (e.message ?? 'sem conexão')}`.trim();
           errors.push(why);
-          this.log(
-            `aviso push não entregue (${new URL(s.endpoint).host}) ${why}`,
-          );
-          if (code === 404 || code === 410)
-            await this.db.pushSubscription.deleteMany({ where: { id: s.id } });
+          this.log(`aviso push não entregue (${new URL(s.endpoint).host}) ${why}`);
+          if (code === 404 || code === 410) await this.db.pushSubscription.deleteMany({ where: { id: s.id } });
         }
       }),
     );

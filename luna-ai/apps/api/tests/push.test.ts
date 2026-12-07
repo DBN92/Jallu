@@ -55,6 +55,8 @@ describe('Avisos no celular (push)', () => {
     const msg = { title: 'x', body: 'y', url: '/' };
     // Sistema fora do ar: só o app da Luna (a mamãe, que só tem o da Luiza, recebe por ele)
     expect(await sent(() => push.broadcast(msg))).toEqual([mamae, papai.luna].sort());
+    // Sistema fora do ar: SÓ o app da Luna — a mamãe, sem ele, não recebe pelo da Luiza
+    expect(await sent(() => push.broadcast(msg, { app: 'Luna', strict: true }))).toEqual([papai.luna]);
     expect(await sent(() => push.broadcastPreferring('Luiza', msg))).toEqual([mamae, papai.luiza].sort());
     expect(await sent(() => push.broadcastPreferring('Carro', msg))).toEqual([mamae, papai.carro].sort());
     // teste do aparelho: só o app que pediu
