@@ -127,7 +127,7 @@ function PushAsk() {
           setBusy(true);
           setErr(null);
           try {
-            await enablePush('Carro');
+            await enablePush();
             setShow(false);
           } catch (e) {
             setErr(errorMessage(e));

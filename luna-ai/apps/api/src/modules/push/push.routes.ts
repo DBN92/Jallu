@@ -17,7 +17,9 @@ export async function pushRoutes(app: FastifyInstance) {
     return push.subscribe(req.user!.id, b, b.label ?? null);
   });
   app.post('/api/push/unsubscribe', { preHandler: requireAuth }, async (req) => push.unsubscribe(z.object({ endpoint: z.string().max(1000) }).parse(req.body).endpoint));
-  app.post('/api/push/test', { preHandler: requireAuth, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) =>
-    push.broadcast({ title: 'Luna', body: 'Os avisos estão funcionando neste aparelho.', url: '/', tag: 'teste' }, { userId: req.user!.id }),
-  );
+  // Com o endereço deste aparelho, testa só ele (o app que pediu); sem, os aparelhos da pessoa
+  app.post('/api/push/test', { preHandler: requireAuth, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
+    const b = z.object({ endpoint: z.string().max(1000).optional() }).parse(req.body ?? {});
+    return push.broadcast({ title: 'Luna', body: 'Os avisos estão funcionando neste aparelho.', url: '/', tag: 'teste' }, { userId: req.user!.id, onlyEndpoint: b.endpoint });
+  });
 }

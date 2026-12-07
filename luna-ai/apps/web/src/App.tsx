@@ -29,6 +29,7 @@ import { GestureToast, useGestureToast, useGestureWatcher } from './gestures/use
 import { VacuumCelebration, useVacuumShow } from './components/VacuumCelebration';
 import { LitterCelebration } from './components/LitterCelebration';
 import { reloadLitter } from './stores/litter';
+import { syncPushLabel } from './lib/push';
 import { reloadWasher } from './stores/washer';
 import { WasherDone, useWasherDone } from './components/WasherDone';
 import { eventEmoji, useWatches } from './stores/watches';
@@ -168,6 +169,10 @@ export default function App() {
   }, [status, loadSettings]);
 
   useRealtimeConnection(status === 'ready');
+  // Conserta o rótulo da inscrição de avisos deste app (Luna, Carro ou Luiza): um aviso, um app
+  useEffect(() => {
+    if (status === 'ready') void syncPushLabel();
+  }, [status]);
   useGestureWatcher(status === 'ready');
   usePresence(status === 'ready');
   useEffect(() => {

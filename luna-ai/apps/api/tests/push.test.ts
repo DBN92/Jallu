@@ -37,4 +37,27 @@ describe('Avisos no celular (push)', () => {
     expect((await ctx.inject('POST', '/api/push/unsubscribe', { endpoint: iphone })).json).toEqual({ ok: true });
     expect((await ctx.inject('POST', '/api/push/test')).json).toEqual({ sent: 1, errors: [] });
   });
+
+  it('um aviso por pessoa: o app certo (Luna, Carro ou Luiza), nunca repetido nos vários apps do mesmo iPhone', async () => {
+    ctx = await makeApp();
+    const push = ctx.app.services.push;
+    const papai = { luna: 'https://web.push.apple.com/papai-luna', carro: 'https://web.push.apple.com/papai-carro', luiza: 'https://web.push.apple.com/papai-luiza' };
+    const mamae = 'https://web.push.apple.com/mamae-luiza';
+    await push.subscribe('papai', { endpoint: papai.luna, keys }, 'iPhone');
+    await push.subscribe('papai', { endpoint: papai.carro, keys }, 'Carro · iPhone');
+    await push.subscribe('papai', { endpoint: papai.luiza, keys }, 'Luiza · iPhone');
+    await push.subscribe('mamae', { endpoint: mamae, keys }, 'Luiza · iPhone');
+    const sent = async (fn: () => Promise<unknown>) => {
+      ctx.pushed.length = 0;
+      await fn();
+      return ctx.pushed.map((p) => p.endpoint).sort();
+    };
+    const msg = { title: 'x', body: 'y', url: '/' };
+    // Sistema fora do ar: só o app da Luna (a mamãe, que só tem o da Luiza, recebe por ele)
+    expect(await sent(() => push.broadcast(msg))).toEqual([mamae, papai.luna].sort());
+    expect(await sent(() => push.broadcastPreferring('Luiza', msg))).toEqual([mamae, papai.luiza].sort());
+    expect(await sent(() => push.broadcastPreferring('Carro', msg))).toEqual([mamae, papai.carro].sort());
+    // teste do aparelho: só o app que pediu
+    expect(await sent(() => push.broadcast(msg, { userId: 'papai', onlyEndpoint: papai.luiza }))).toEqual([papai.luiza]);
+  });
 });

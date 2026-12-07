@@ -147,6 +147,25 @@ describe('Luiza: gestação e depois do nascimento', () => {
     expect(s.addQuestion('Até quando viajar?', 'dan').item.by).toBe('Papai');
   });
 
+  it('vacinas da gestante: um aviso só com todas; ligada tarde da noite espera o dia seguinte', () => {
+    const now = clock('2026-12-06T02:28:00Z'); // sáb 23h28 em SP
+    const s = new LuizaService(tmp(), 'America/Sao_Paulo', now, { due: '2027-01-27' });
+    const sent: [string, string][] = [];
+    s.notify = (t, b) => sent.push([t, b]);
+    s.check();
+    expect(sent).toHaveLength(0);
+    now.set('2026-12-06T12:05:00Z'); // 9h05
+    s.check();
+    s.check();
+    const v = sent.filter(([t]) => /vacina/i.test(t));
+    expect(v).toHaveLength(1);
+    expect(v[0]![0]).toMatch(/^\d+ vacinas da gestante$/);
+    expect(v[0]![1]).toMatch(/Influenza.*dTpa|dTpa.*Influenza/);
+    now.set('2026-12-07T12:05:00Z'); // dia seguinte: nada repetido
+    s.check();
+    expect(sent.filter(([t]) => /vacina/i.test(t))).toHaveLength(1);
+  });
+
   it('avisos da consulta: na véspera na hora escolhida e horas antes, uma vez só', () => {
     const now = clock('2026-12-11T13:00:00Z'); // 10h em SP
     const s = new LuizaService(tmp(), 'America/Sao_Paulo', now, { due: '2027-01-27' });

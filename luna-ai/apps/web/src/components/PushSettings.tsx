@@ -48,7 +48,7 @@ export function PushSettings() {
             busy={busy}
             onClick={async () => {
               try {
-                const r = await api<{ sent: number; errors?: string[] }>('/api/push/test', { method: 'POST' });
+                const r = await api<{ sent: number; errors?: string[] }>('/api/push/test', { body: { endpoint: (await currentEndpoint()) ?? undefined } });
                 setMsg(
                   r.sent
                     ? { text: `Aviso de teste enviado${r.sent > 1 ? ` para ${r.sent} aparelhos` : ''}. Deve chegar em alguns segundos.`, ok: true }

@@ -673,13 +673,23 @@ export class LuizaService {
     }
 
     // Uma vez por dia: vacinas, mala, primeiros dias
-    if (al.daily.on && this.s.lastRun !== today && hmNow >= al.daily.at) {
+    // Só de dia (até as 21h): Luna ligada tarde da noite espera o dia seguinte, sem avisar de madrugada
+    if (al.daily.on && this.s.lastRun !== today && hmNow >= al.daily.at && hmNow < '21:00') {
       this.s.lastRun = today;
       dirty = true;
-      for (const v of st.vaccines) {
-        if (v.level !== 'warn' && v.level !== 'late') continue;
-        if (v.who === 'mae') once(`vm:${v.id}`, `Vacina da gestante: ${v.name}`, `Já pode tomar (${v.when}). Confira com a obstetra.`);
-        else once(`vb:${v.id}:${v.level}`, v.level === 'late' ? `Vacina atrasada: ${v.name}` : `Vacina da ${name}: ${v.name}`, `${v.when.charAt(0).toUpperCase()}${v.when.slice(1)}${v.dueDate ? ` (${brDate(v.dueDate)})` : ''}. Toque para marcar quando tomar.`);
+      // Vacinas: UM aviso com todas as novas (antes era um por vacina, 4 de uma vez)
+      const fresh = st.vaccines.filter((v) => (v.level === 'warn' || v.level === 'late') && !this.s.sent[v.who === 'mae' ? `vm:${v.id}` : `vb:${v.id}:${v.level}`]);
+      for (const v of fresh) this.s.sent[v.who === 'mae' ? `vm:${v.id}` : `vb:${v.id}:${v.level}`] = today;
+      const mae = fresh.filter((v) => v.who === 'mae');
+      const bebe = fresh.filter((v) => v.who !== 'mae');
+      if (mae.length === 1) this.notify(`Vacina da gestante: ${mae[0]!.name}`, `Já pode tomar (${mae[0]!.when}). Confira com a obstetra.`, 'luiza-vacina-mae');
+      else if (mae.length) this.notify(`${mae.length} vacinas da gestante`, `Já pode tomar: ${mae.map((v) => v.name.replace(/\s*\(.*\)$/, '')).join(', ')}. Confira com a obstetra.`, 'luiza-vacina-mae');
+      if (bebe.length === 1) {
+        const v = bebe[0]!;
+        this.notify(v.level === 'late' ? `Vacina atrasada: ${v.name}` : `Vacina da ${name}: ${v.name}`, `${v.when.charAt(0).toUpperCase()}${v.when.slice(1)}${v.dueDate ? ` (${brDate(v.dueDate)})` : ''}. Toque para marcar quando tomar.`, 'luiza-vacina');
+      } else if (bebe.length) {
+        const late = bebe.some((v) => v.level === 'late');
+        this.notify(late ? `Vacinas da ${name} atrasadas` : `${bebe.length} vacinas da ${name}`, `${bebe.map((v) => v.name).join(', ')}. Toque para marcar quando tomar.`, 'luiza-vacina');
       }
       if (st.gestation && st.gestation.weeks >= 35) {
         const left = st.bag.filter((b) => !b.done).length;

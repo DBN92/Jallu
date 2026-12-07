@@ -66,5 +66,47 @@ const auth = { headers: { Authorization: 'Bearer ' + env.HA_TOKEN } };
   } catch (e) {
     console.log('Não consegui ler as visitas da Luna:', e.message);
   }
+
+  // 3) O registro da própria caixa na nuvem Tuya (o mesmo do Diário do Smart Life)
+  console.log(`\n== Registro da caixa na nuvem Tuya (últimas ${horas} h) ==`);
+  if (!env.TUYA_ACCESS_ID || !env.TUYA_ACCESS_SECRET) return console.log('(nuvem Tuya não configurada no .env)');
+  try {
+    const crypto = require('crypto');
+    const base = (env.TUYA_ENDPOINT || 'https://openapi.tuyaus.com').replace(/\/$/, '');
+    let token = '';
+    const call = async (p) => {
+      const [pp, q] = p.split('?');
+      const signed = q ? `${pp}?${q.split('&').sort().join('&')}` : pp;
+      const t = String(Date.now()), nonce = crypto.randomUUID();
+      const str = ['GET', crypto.createHash('sha256').update('').digest('hex'), '', signed].join('\n');
+      const sign = crypto.createHmac('sha256', env.TUYA_ACCESS_SECRET).update(env.TUYA_ACCESS_ID + token + t + nonce + str).digest('hex').toUpperCase();
+      const h = { client_id: env.TUYA_ACCESS_ID, t, nonce, sign_method: 'HMAC-SHA256', sign };
+      if (token) h.access_token = token;
+      const j = await (await fetch(base + signed, { headers: h })).json();
+      if (!j.success) throw new Error(`a nuvem recusou ${pp.replace(/[a-z0-9]{16,}/gi, '…')}: código ${j.code} ${j.msg}`);
+      return j.result;
+    };
+    token = (await call('/v1.0/token?grant_type=1')).access_token;
+    const r = await call('/v1.0/iot-01/associated-users/devices?size=100');
+    const devs = Array.isArray(r) ? r : r.devices || [];
+    const box = devs.find((d) => d.category === 'msp') || devs.find((d) => /litter|areia|caixa/i.test(d.name || ''));
+    if (!box) return console.log('Não achei a caixa de areia na conta ligada à nuvem.');
+    const model = JSON.parse((await call(`/v2.0/cloud/thing/${box.id}/model`)).model || '{}');
+    const props = (model.services || []).flatMap((s) => s.properties || []);
+    const codes = props.map((p) => p.code).filter((c) => /weight|excretion|times|duration/i.test(c));
+    console.log('Códigos da caixa:', codes.join(', ') || '(nenhum)');
+    if (!codes.length) return;
+    const now = Date.now();
+    const logs = (await call(`/v2.0/cloud/thing/${box.id}/report-logs?codes=${codes.join(',')}&end_time=${now}&size=100&start_time=${now - horas * 3600_000}`)).logs || [];
+    logs.sort((a, b) => a.event_time - b.event_time);
+    for (const l of logs) console.log(`${hora(l.event_time)}  ${l.code.padEnd(22)} ${l.value}`);
+    if (!logs.length) console.log('(nada no registro)');
+  } catch (e) {
+    console.log('Não consegui ler a nuvem Tuya:', e.message);
+  }
 })().catch((e) => { console.log('Erro:', e.message); process.exit(1); });
 JS
+
+echo
+echo "== O que a Luna anotou no log (última hora) =="
+journalctl -u luna-ai --since "1 hour ago" --no-pager 2>/dev/null | grep "caixa de areia" | tail -n 20 || true

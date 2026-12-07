@@ -64,12 +64,12 @@ function ThisPhone() {
         <small>{msg ?? (state === 'on' ? 'Os avisos vão para os celulares da mamãe e do papai que ativaram.' : state === 'off' ? 'Cada celular precisa ativar uma vez.' : '')}</small>
       </div>
       {state === 'off' && (
-        <button className="cr-chip on" disabled={busy} onClick={() => void act(async () => (await enablePush('Luiza'), setState('on')), 'Pronto! Avisos ligados neste aparelho.')}>
+        <button className="cr-chip on" disabled={busy} onClick={() => void act(async () => (await enablePush(), setState('on')), 'Pronto! Avisos ligados neste aparelho.')}>
           Ativar
         </button>
       )}
       {state === 'on' && (
-        <button className="cr-chip" disabled={busy} onClick={() => void act(async () => void (await api('/api/push/test', { body: {} })), 'Aviso de teste enviado. Deve chegar em instantes.')}>
+        <button className="cr-chip" disabled={busy} onClick={() => void act(async () => void (await api('/api/push/test', { body: { endpoint: (await currentEndpoint()) ?? undefined } })), 'Aviso de teste enviado. Deve chegar em instantes.')}>
           Testar
         </button>
       )}

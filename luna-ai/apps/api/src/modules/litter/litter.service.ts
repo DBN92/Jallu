@@ -494,7 +494,7 @@ export class LitterService extends EventEmitter {
       const notes: string[] = [];
       try {
         const ids = { times: this.entity(prefix, 'sensor', 'times').id, weight: this.entity(prefix, 'sensor', 'weight').id, duration: this.entity(prefix, 'sensor', 'duration').id };
-        const path = `/api/history/period/${encodeURIComponent(start.toISOString())}?end_time=${encodeURIComponent(end.toISOString())}&filter_entity_id=${[ids.times, ids.weight, ids.duration].join(',')}&no_attributes`;
+        const path = `/api/history/period/${encodeURIComponent(start.toISOString())}?end_time=${encodeURIComponent(end.toISOString())}&filter_entity_id=${[ids.times, ids.weight, ids.duration].join(',')}&no_attributes&significant_changes_only=0`;
         const res = await this.ha.raw(path, { timeoutMs: 20_000 });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const lists = ((await res.json().catch(() => [])) as { entity_id?: string; state: string; last_changed: string }[][]) ?? [];

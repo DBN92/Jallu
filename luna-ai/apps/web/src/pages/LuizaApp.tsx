@@ -153,7 +153,7 @@ function PushAsk() {
           setBusy(true);
           setErr(null);
           try {
-            await enablePush('Luiza');
+            await enablePush();
             setShow(false);
           } catch (e) {
             setErr(errorMessage(e));
