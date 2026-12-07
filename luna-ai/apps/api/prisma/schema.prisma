@@ -106,6 +106,8 @@ model Device {
   aiAllowed Boolean  @default(false)
   hidden    Boolean  @default(false)
   aliases   String   @default("[]") // JSON array
+  /// Comando pela rede da casa: null = automático
+  localControl Boolean?
   lastSeen  DateTime @default(now())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

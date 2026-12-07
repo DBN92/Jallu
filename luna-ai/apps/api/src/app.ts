@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
@@ -49,6 +49,7 @@ import { cameraRoutes } from './modules/cameras/cameras.routes';
 import { DirectCamerasService, type InputArgs } from './modules/cameras/direct.service';
 import { WebCamerasService } from './modules/cameras/web.service';
 import { TuyaCloud } from './integrations/tuya/cloud';
+import { TuyaLocal, localCandidates } from './integrations/tuya/local';
 import { Go2rtc } from './integrations/go2rtc/go2rtc';
 import { GesturesService } from './modules/gestures/gestures.service';
 import { gestureRoutes } from './modules/gestures/gestures.routes';
@@ -165,6 +166,9 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   const dataDir = env.DATABASE_URL.startsWith('file:') ? dirname(env.DATABASE_URL.slice(5)) : '.';
   // Nuvem Tuya: vídeo de câmeras Smart Life que o Home Assistant não suporta (ex.: babá eletrônica)
   const tuya = new TuyaCloud(env.TUYA_ACCESS_ID, env.TUYA_ACCESS_SECRET, env.TUYA_ENDPOINT.replace(/\/+$/, ''), deps.fetch?.tuya);
+  // Luzes Tuya pela rede da casa: sem a ida e volta até a nuvem
+  const tuyaLocal = new TuyaLocal(async () => localCandidates(haWs.connected ? await haWs.registry() : new Map()), (id) => tuya.localInfo(id), join(dataDir, 'tuya-local.json'), (m) => log.warn(m));
+  devices.setLocalPower(tuyaLocal);
   // WebRTC (como o site/app) pelo go2rtc local quando instalado; depois RTSP e HLS direto da nuvem
   const go2rtc = new Go2rtc(env.GO2RTC_PATH, dataDir);
   directCameras.setTuyaStream(
@@ -360,6 +364,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   });
   haWs.on('connected', () => {
     hub.broadcast({ type: 'ha_status', connected: true });
+    if (tuya.configured) void tuyaLocal.sync();
     devices.refresh(true).then(() => hub.broadcast({ type: 'devices_reload' })).catch(() => undefined);
     // Voltou a falar com o HA: grava as visitas da caixa de areia que aconteceram no meio tempo
     setTimeout(() => void litter.recoverFromHistory().catch(() => undefined), 15_000).unref();
@@ -373,7 +378,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, systems, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, tuyaLocal, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;
@@ -539,6 +544,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       app.services.faces.start();
     }
     if (!deps.disableHaWs) app.services.haWs.start();
+    if (!deps.disableHaWs && app.services.tuya.configured) app.services.tuyaLocal.start();
     // Gravações: espera o Home Assistant e o go2rtc subirem
     if (env.NODE_ENV !== 'test') setTimeout(() => void app.services.recordings.start().catch((e) => app.log.warn(`gravação: ${(e as Error).message}`)), 20_000).unref();
     // Aquece o modelo local em segundo plano (tenta por até ~10 min, enquanto o Ollama sobe)
@@ -560,6 +566,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     app.services.recordings.stop();
     app.services.go2rtc.stop();
     app.services.haWs.stop();
+    app.services.tuyaLocal.stop();
     app.services.watches.stop();
     app.services.litter.stop();
     app.services.piper.stop();

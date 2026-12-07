@@ -175,6 +175,12 @@ function DeviceCard({ device, manage }: { device: DeviceDto; manage: boolean }) 
               <Toggle label="Autorizar para a Luna" checked={device.aiAllowed} onChange={(v) => void update(device.entityId, { aiAllowed: v })} />
             </label>
           )}
+          {typeof device.localControl === 'boolean' && (
+            <label className="flex items-center justify-between gap-2">
+              <span className="text-white/70">Rede local (mais rápido)</span>
+              <Toggle label="Comandar pela rede local" checked={device.localControl} onChange={(v) => void update(device.entityId, { localControl: v })} />
+            </label>
+          )}
           <label className="flex items-center justify-between gap-2">
             <span className="text-white/70">Ocultar do painel</span>
             <Toggle label="Ocultar" checked={device.hidden} onChange={(v) => void update(device.entityId, { hidden: v })} />

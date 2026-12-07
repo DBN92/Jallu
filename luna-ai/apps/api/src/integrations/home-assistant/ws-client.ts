@@ -20,6 +20,9 @@ export interface RegistryEntry {
   deviceId: string | null;
   /** config | diagnostic | null */
   category: string | null;
+  uniqueId: string;
+  /** switch_as_x (“mudar tipo do dispositivo”): a entidade original */
+  source: { entityId: string; invert: boolean } | null;
 }
 
 export class HomeAssistantWsClient extends EventEmitter {
@@ -129,11 +132,11 @@ export class HomeAssistantWsClient extends EventEmitter {
   async registry(): Promise<Map<string, RegistryEntry>> {
     if (this.registryCache && Date.now() - this.registryCache.at < 5 * 60_000) return this.registryCache.map;
     try {
-      const list = await this.command<{ entity_id: string; platform: string; hidden_by?: string | null; disabled_by?: string | null; device_id?: string | null; entity_category?: string | null }[]>({
+      const list = await this.command<{ entity_id: string; platform: string; hidden_by?: string | null; disabled_by?: string | null; device_id?: string | null; entity_category?: string | null; unique_id?: string; options?: { switch_as_x?: { entity_id?: string; invert?: boolean } } | null }[]>({
         type: 'config/entity_registry/list',
       });
       const map = new Map(
-        list.map((e) => [e.entity_id, { platform: e.platform, hidden: Boolean(e.hidden_by || e.disabled_by), deviceId: e.device_id ?? null, category: e.entity_category ?? null }]),
+        list.map((e) => [e.entity_id, { uniqueId: String(e.unique_id ?? ''), source: e.options?.switch_as_x?.entity_id ? { entityId: e.options.switch_as_x.entity_id, invert: Boolean(e.options.switch_as_x.invert) } : null, platform: e.platform, hidden: Boolean(e.hidden_by || e.disabled_by), deviceId: e.device_id ?? null, category: e.entity_category ?? null }]),
       );
       this.registryCache = { at: Date.now(), map };
       return map;

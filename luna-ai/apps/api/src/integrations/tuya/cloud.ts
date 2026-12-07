@@ -75,6 +75,15 @@ export class TuyaCloud {
       .map((d) => ({ id: d.id as string, name: String(d.name ?? d.id), category: String(d.category ?? ''), online: d.online !== false && d.is_online !== false }));
   }
 
+  /** O que é preciso para falar com o aparelho direto pela rede da casa: chave, categoria e números dos comandos */
+  async localInfo(deviceId: string): Promise<{ key: string; category: string; dps: Record<string, number> }> {
+    if (!/^[a-z0-9]{10,40}$/i.test(deviceId)) throw new TuyaCloudError('Id de aparelho inválido.');
+    const d = await this.raw<{ local_key?: string; category?: string }>('GET', `/v1.0/devices/${deviceId}`);
+    const model = (await this.model(deviceId)) as { services?: { properties?: { code: string; abilityId: number }[] }[] } | null;
+    const props = (model?.services ?? []).flatMap((sv) => sv.properties ?? []);
+    return { key: d?.local_key ?? '', category: d?.category ?? '', dps: Object.fromEntries(props.map((p) => [p.code, Number(p.abilityId)])) };
+  }
+
   private owners = new Map<string, string>();
 
   /** Fonte para o go2rtc buscar o vídeo WebRTC (o mesmo do site/app) com a chave do projeto */

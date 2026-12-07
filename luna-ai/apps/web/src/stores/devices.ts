@@ -20,7 +20,7 @@ interface DevicesState {
   /** Envia (ou remove, com null) a foto do robô. Retorna a mensagem de erro ou null. */
   vacuumPhoto: (entityId: string, photo: Blob | null) => Promise<string | null>;
   /** Retorna a mensagem de erro (ou null se deu certo). */
-  update: (entityId: string, patch: { aiAllowed?: boolean; aliases?: string[]; hidden?: boolean; name?: string | null }) => Promise<string | null>;
+  update: (entityId: string, patch: { aiAllowed?: boolean; aliases?: string[]; hidden?: boolean; name?: string | null; localControl?: boolean }) => Promise<string | null>;
 }
 
 export const useDevices = create<DevicesState>((set, get) => ({

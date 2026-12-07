@@ -65,6 +65,7 @@ export const deviceUpdateSchema = z.object({
   aiAllowed: z.boolean().optional(),
   aliases: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
   hidden: z.boolean().optional(),
+  localControl: z.boolean().optional(),
 });
 
 export const memoryCreateSchema = z.object({

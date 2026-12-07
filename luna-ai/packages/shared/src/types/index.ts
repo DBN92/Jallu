@@ -50,6 +50,8 @@ export interface DeviceDto {
   aliases: string[];
   hidden: boolean;
   lastChanged: string | null;
+  /** Comando direto pela rede da casa: em uso ou não; null = o aparelho não permite */
+  localControl?: boolean | null;
   /** Só para aspiradores robôs (domínio vacuum) */
   vacuum?: VacuumInfo | null;
 }

@@ -23,12 +23,17 @@ interface Meta {
   aliases: string[];
   hidden: boolean;
   customName: string | null;
+  /** null = automático */
+  localControl: boolean | null;
 }
 
 export interface DeviceMatch {
   device: DeviceDto;
   score: number;
 }
+
+/** Coisas que esquentam: controle local só com autorização explícita */
+const RISKY = /aquecedor|heater|forno|fogao|cooktop|fritadeira|air ?fryer|ferro|chaleira|cafeteira|chuveiro|torradeira|sanduicheira|grill|churrasqueira|secador|prancha|panela|boiler|estufa|microondas/;
 
 const ENTITY_ID_RE = /^[a-z_]+\.[a-z0-9_]+$/;
 
@@ -50,6 +55,16 @@ export class DevicesService extends EventEmitter {
   private companionStates = new Map<string, HaState>();
   /** aspirador → sensor de bateria do mesmo aparelho */
   private batteryOf = new Map<string, string>();
+
+  /** Comando direto pela rede da casa (sem nuvem), quando o aparelho permite */
+  private localPower: { handles(entityId: string): boolean; power(entityId: string, on: boolean): Promise<boolean> } | null = null;
+  setLocalPower(local: NonNullable<DevicesService['localPower']>) {
+    this.localPower = local;
+  }
+  /** Estado confirmado pelo aparelho que o HA ainda não sabe (ele só descobre pela nuvem, ~1 s depois) */
+  private confirmed = new Map<string, { state: string; timer: NodeJS.Timeout }>();
+  /** Um comando por vez em cada aparelho local: um “liga” atrasado na nuvem não passa na frente do “desliga” */
+  private queues = new Map<string, Promise<unknown>>();
 
   /** Versão da foto de cada aspirador (enviada pelo usuário). */
   private photos = new Map<string, number>();
@@ -96,7 +111,7 @@ export class DevicesService extends EventEmitter {
     this.linkVacuumCompanions(all, registry);
     // Ignora entidades ocultas/desativadas no próprio HA (evita duplicatas do mesmo aparelho)
     const relevant = all.filter((s) => (SUPPORTED_DOMAINS as readonly string[]).includes(domainOf(s.entity_id)) && !haHidden.has(s.entity_id) && !this.companions.has(s.entity_id));
-    const next = new Map(relevant.map((s) => [s.entity_id, s]));
+    const next = new Map(relevant.map((s) => [s.entity_id, this.withConfirmed(s)]));
 
     const rows = await this.db.device.findMany();
     const known = new Map(rows.map((r) => [r.entityId, r]));
@@ -119,7 +134,7 @@ export class DevicesService extends EventEmitter {
       }
     }
     const fresh = await this.db.device.findMany();
-    this.meta = new Map(fresh.map((r) => [r.entityId, { aiAllowed: r.aiAllowed, hidden: r.hidden, aliases: safeJson<string[]>(r.aliases, []), customName: r.customName }]));
+    this.meta = new Map(fresh.map((r) => [r.entityId, { aiAllowed: r.aiAllowed, hidden: r.hidden, aliases: safeJson<string[]>(r.aliases, []), customName: r.customName, localControl: r.localControl }]));
     this.states = next;
     this.lastFullRefresh = Date.now();
   }
@@ -145,9 +160,17 @@ export class DevicesService extends EventEmitter {
   }
 
   private dto(state: HaState): DeviceDto {
-    const meta = this.meta.get(state.entity_id) ?? { aiAllowed: false, aliases: [], hidden: false, customName: null };
-    if (domainOf(state.entity_id) !== 'vacuum') return toDeviceDto(state, meta);
+    const meta = this.meta.get(state.entity_id) ?? { aiAllowed: false, aliases: [], hidden: false, customName: null, localControl: null };
+    if (domainOf(state.entity_id) !== 'vacuum') return { ...toDeviceDto(state, meta), localControl: this.localControl(state) };
     return toDeviceDto(state, { ...meta, battery: this.vacuumBattery(state), extras: buildExtras(state.entity_id, this.companionsOf(state.entity_id)), photo: this.photos.get(state.entity_id) ?? null });
+  }
+
+  /** null = o aparelho não aceita comando pela rede da casa; senão, se está em uso */
+  private localControl(state: HaState): boolean | null {
+    if (!this.localPower?.handles(state.entity_id)) return null;
+    const meta = this.meta.get(state.entity_id);
+    const names = [state.attributes.friendly_name ?? '', state.entity_id.replace(/_/g, ' '), meta?.customName ?? '', ...(meta?.aliases ?? [])];
+    return meta?.localControl ?? !names.some((n) => RISKY.test(normalize(n)));
   }
 
   private companionsOf(vacuumId: string): HaState[] {
@@ -194,7 +217,7 @@ export class DevicesService extends EventEmitter {
     if (!ENTITY_ID_RE.test(entityId)) throw badRequest('entity_id inválido.');
     await this.refresh();
     if (!this.states.has(entityId)) throw notFound(`Não encontrei o dispositivo ${entityId} no Home Assistant.`);
-    const live = await this.ha.getState(entityId);
+    const live = this.withConfirmed(await this.ha.getState(entityId));
     this.states.set(entityId, live);
     return this.dto(live);
   }
@@ -218,16 +241,17 @@ export class DevicesService extends EventEmitter {
       return;
     }
     const isNew = !this.states.has(evt.entity_id);
-    this.states.set(evt.entity_id, evt.new_state);
+    const state = this.withConfirmed(evt.new_state);
+    this.states.set(evt.entity_id, state);
     if (isNew) {
       this.lastFullRefresh = 0; // força sincronizar a tabela na próxima listagem
       this.emit('reload');
     } else {
-      this.emit('state', this.dto(evt.new_state));
+      this.emit('state', this.dto(state));
     }
   }
 
-  async update(entityId: string, patch: { aiAllowed?: boolean; aliases?: string[]; hidden?: boolean; name?: string | null }) {
+  async update(entityId: string, patch: { aiAllowed?: boolean; aliases?: string[]; hidden?: boolean; name?: string | null; localControl?: boolean }) {
     const current = await this.get(entityId);
     if (patch.name) {
       const clash = (await this.list({ includeHidden: true })).find((d) => d.entityId !== entityId && normalize(d.name) === normalize(patch.name!));
@@ -241,6 +265,7 @@ export class DevicesService extends EventEmitter {
       data: {
         aiAllowed: patch.aiAllowed,
         hidden: patch.hidden,
+        localControl: patch.localControl,
         aliases: patch.aliases ? JSON.stringify(patch.aliases) : undefined,
         // string = renomeia; null ou igual ao nome do HA = volta ao original
         customName: patch.name === undefined ? undefined : patch.name && patch.name !== current.originalName ? patch.name : null,
@@ -267,16 +292,53 @@ export class DevicesService extends EventEmitter {
     if (domain === 'vacuum') return this.vacuumCommand(entityId, service === 'turn_on' ? 'start' : 'return_to_base', actor, undefined, tool);
     try {
       const before = await this.authorize(entityId, actor);
-      await this.ha.callService(domain, service, { entity_id: entityId, ...data });
-      // Lê o estado real após a execução para confirmar o resultado
-      const after = await this.waitForState(entityId, service === 'turn_on');
-      await this.logs.log({ userId: actor.userId, source: actor.source, tool, target: entityId, args: data, success: true, detail: `${before.state} → ${after.state}` });
+      const { after, local } = await this.inOrder(entityId, async () => {
+        const on = service === 'turn_on';
+        // Só liga/desliga simples vai pela rede da casa; brilho e cor continuam pelo HA
+        if (Object.keys(data).length === 0 && this.localControl(this.states.get(entityId)!) && (await this.localPower?.power(entityId, on))) return { after: this.confirm(entityId, on), local: true };
+        this.forget(entityId);
+        await this.ha.callService(domain, service, { entity_id: entityId, ...data });
+        // Lê o estado real após a execução para confirmar o resultado
+        return { after: await this.waitForState(entityId, on), local: false };
+      });
+      await this.logs.log({ userId: actor.userId, source: actor.source, tool, target: entityId, args: data, success: true, detail: `${before.state} → ${after.state}${local ? ' (rede local)' : ''}` });
       this.emit('state', after);
       return after;
     } catch (err) {
       await this.logs.log({ userId: actor.userId, source: actor.source, tool, target: entityId, args: data, success: false, detail: (err as Error).message });
       throw err;
     }
+  }
+
+  private inOrder<T>(entityId: string, run: () => Promise<T>): Promise<T> {
+    if (!this.localPower?.handles(entityId)) return run();
+    const job = (this.queues.get(entityId) ?? Promise.resolve()).then(run);
+    this.queues.set(entityId, job.catch(() => undefined));
+    return job;
+  }
+
+  /** O aparelho confirmou: mostra já o estado novo e, em 5 s, confere com o HA. */
+  private confirm(entityId: string, on: boolean): DeviceDto {
+    this.forget(entityId);
+    const timer = setTimeout(() => {
+      this.confirmed.delete(entityId);
+      this.get(entityId).then((d) => this.emit('state', d)).catch(() => undefined);
+    }, 5_000);
+    timer.unref();
+    this.confirmed.set(entityId, { state: on ? 'on' : 'off', timer });
+    const state = this.withConfirmed(this.states.get(entityId)!);
+    this.states.set(entityId, state);
+    return this.dto(state);
+  }
+
+  private forget(entityId: string) {
+    clearTimeout(this.confirmed.get(entityId)?.timer);
+    this.confirmed.delete(entityId);
+  }
+
+  private withConfirmed(s: HaState): HaState {
+    const c = this.confirmed.get(s.entity_id);
+    return c && (s.state === 'on' || s.state === 'off') ? { ...s, state: c.state } : s;
   }
 
   private async waitForState(entityId: string, expectOn: boolean): Promise<DeviceDto> {
@@ -410,16 +472,16 @@ export class DevicesService extends EventEmitter {
     const devices = (await this.list({ includeHidden: true })).filter(
       (d) => d.domain === domain && d.controllable && d.available && (!this.isActor(actor.source) || d.aiAllowed),
     );
-    const results: { device: DeviceDto; ok: boolean; error?: string }[] = [];
-    for (const d of devices) {
-      try {
-        const after = await this.execute(d.entityId, service, {}, actor, `${service}_all_${domain}`);
-        results.push({ device: after, ok: true });
-      } catch (err) {
-        results.push({ device: d, ok: false, error: (err as Error).message });
-      }
-    }
-    return results;
+    // Todas ao mesmo tempo: não espera uma confirmar para mandar a próxima
+    return Promise.all(
+      devices.map(async (d): Promise<{ device: DeviceDto; ok: boolean; error?: string }> => {
+        try {
+          return { device: await this.execute(d.entityId, service, {}, actor, `${service}_all_${domain}`), ok: true };
+        } catch (err) {
+          return { device: d, ok: false, error: (err as Error).message };
+        }
+      }),
+    );
   }
 
   /**
