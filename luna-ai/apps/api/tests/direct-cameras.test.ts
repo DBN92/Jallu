@@ -41,6 +41,16 @@ describe.skipIf(!hasFfmpeg)('câmeras diretas (Luna lê o RTSP com ffmpeg)', () 
     const saved = ((await ctx.inject('GET', '/api/cameras/direct')).json.cameras ?? (await ctx.inject('GET', '/api/cameras/direct')).json) as { id: string; transport: string }[] | { items: unknown };
     const list = Array.isArray(saved) ? saved : (Object.values(saved).find(Array.isArray) as { id: string; transport: string }[]);
     expect(list.find((c) => c.id === created.id)?.transport).toBe('udp');
+    // Diagnóstico: testa o salvo e o outro, e mostra se há outra conexão aberta com a câmera
+    await ctx.inject('PATCH', `/api/cameras/direct/${created.id}`, { transport: 'tcp' });
+    const diag = (await ctx.inject('GET', `/api/cameras/${entity}/diagnose`)).json.steps as { step: string; ok: boolean; detail: string }[];
+    expect(diag.map((d) => [d.step, d.ok])).toEqual([
+      ['Conversor de vídeo (ffmpeg)', true],
+      ['Outras conexões da Luna com a câmera', true],
+      ['Conexão direta com a câmera (TCP, salvo)', false],
+      ['Conexão direta com a câmera (UDP)', true],
+    ]);
+    expect(diag[2]!.detail).toMatch(/recusou o pedido de vídeo \(400\)/);
   }, 60_000);
 
   it('cadastra sem expor a senha, substitui a câmera do HA de mesmo nome e entrega foto e vídeo HLS', async () => {

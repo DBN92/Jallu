@@ -713,8 +713,25 @@ export class DirectCamerasService {
     const ff = this.ffmpegPath();
     steps.push({ step: 'Conversor de vídeo (ffmpeg)', ok: !!ff, detail: ff ? 'instalado' : 'não instalado — rode: sudo bash scripts/ffmpeg-setup.sh' });
     if (!ff) return { camera: r.name, steps };
-    const t = await this.test({ url: r.url, username: r.username, password: r.password, transport: r.transport === 'tcp' ? 'tcp' : 'udp' });
-    steps.push({ step: `Conexão direta com a câmera (${r.transport.toUpperCase()})`, ok: t.ok, detail: t.detail, ms: t.ms });
+    // Fecha a conexão da própria Luna antes de testar: as Yoosee aceitam poucas e recusam a sobra com 400
+    await this.stop(entityId);
+    await new Promise((res) => setTimeout(res, 1500));
+    const host = r.url.startsWith('tuya://') ? null : new URL(r.url).hostname;
+    if (host) {
+      const others = await otherConnections(host);
+      steps.push({
+        step: 'Outras conexões da Luna com a câmera',
+        ok: others === 0,
+        detail: others === 0 ? 'nenhuma' : `${others} aberta(s) (ex.: gravação contínua) — a câmera pode recusar a próxima`,
+      });
+    }
+    const saved = r.transport === 'tcp' ? 'tcp' : 'udp';
+    for (const t of host ? ([saved, saved === 'udp' ? 'tcp' : 'udp'] as const) : ([saved] as const)) {
+      const res = await this.test({ url: r.url, username: r.username, password: r.password, transport: t });
+      steps.push({ step: `Conexão direta com a câmera (${t.toUpperCase()}${t === saved ? ', salvo' : ''})`, ok: res.ok, detail: res.detail, ms: res.ms });
+      if (res.ok && t !== saved) await this.keepTransport(r, t);
+      if (res.ok) break;
+    }
     return { camera: r.name, steps };
   }
 
@@ -773,6 +790,18 @@ export function summarizeVideo(stderr: string): string | null {
  * “Nonmatching transport”.
  */
 const TRANSPORT_REFUSED = /CSeq \d+ expected, 0 received|400 Bad Request|461 Unsupported transport|Nonmatching transport/i;
+
+/** Quantos processos (ffmpeg da gravação, do vídeo…) estão com o endereço desta câmera abertos agora */
+async function otherConnections(host: string): Promise<number> {
+  const { readdir } = await import('node:fs/promises');
+  let n = 0;
+  for (const pid of await readdir('/proc').catch(() => [] as string[])) {
+    if (!/^\d+$/.test(pid) || Number(pid) === process.pid) continue;
+    const cmd = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '');
+    if (/ffmpeg/.test(cmd) && (cmd.includes(`@${host}:`) || cmd.includes(`//${host}:`) || cmd.includes(`@${host}/`) || cmd.includes(`//${host}/`))) n++;
+  }
+  return n;
+}
 
 /** Falha ao pegar um quadro (guarda a saída do ffmpeg para decidir se tenta o outro protocolo) */
 class FrameError extends Error {
