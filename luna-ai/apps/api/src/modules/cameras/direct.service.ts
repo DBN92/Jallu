@@ -605,7 +605,7 @@ export class DirectCamerasService {
         if (refused >= 2) {
           // Recusou UDP e TCP: não é o protocolo. Volta ao salvo e explica o que costuma ser
           this.transportTry.delete(entityId.slice(DIRECT_PREFIX.length));
-          throw new AppError(502, 'A câmera recusou o vídeo por UDP e por TCP (erro 400). Costuma ser a câmera travada ou com conexões demais (app Yoosee aberto no celular, gravação contínua). Desligue a câmera da tomada por 10 s e tente de novo; se continuar, toque em diagnóstico.', 'camera_refused');
+          throw new AppError(502, 'A câmera recusou por UDP e por TCP (erro 400): não é o protocolo. Na Yoosee costuma ser a senha (trocada no app Yoosee ou depois de resetar a câmera) — confira em Ajustes › Câmeras diretas. Se a senha estiver certa, desligue a câmera da tomada por 10 s.', 'camera_refused');
         }
         if ((s.replaced || s.retryOther) && attempt < 2) continue;
         throw e;
@@ -830,7 +830,7 @@ function explain(stderr: string, code: number | null): string {
   const e = redact(stderr);
   if (/401|Unauthorized/i.test(e)) return 'usuário ou senha da câmera incorretos (401).';
   if (TRANSPORT_REFUSED.test(stderr) && /rtsp:\/\/127\.0\.0\.1/.test(stderr)) return 'o go2rtc não conseguiu abrir a câmera pela nuvem Tuya (400); a Luna tenta outro formato na próxima vez.';
-  if (TRANSPORT_REFUSED.test(e)) return 'a câmera recusou o pedido de vídeo (400) por este protocolo; a Luna tenta o outro (UDP ↔ TCP) sozinha. As Yoosee só aceitam UDP.';
+  if (TRANSPORT_REFUSED.test(e)) return 'a câmera recusou o pedido (400). Pode ser o protocolo (a Luna tenta UDP ↔ TCP sozinha) ou a senha: na Yoosee, depois de pedir a senha, ela responde 400 quando a senha não confere (ex.: trocada no app Yoosee).';
   if (/Nonmatching transport|Invalid data found/i.test(e)) return 'a câmera não aceitou este protocolo. Troque UDP ↔ TCP.';
   if (/Connection refused/i.test(e)) return 'a câmera recusou a conexão (porta errada ou muitas conexões abertas; reinicie a câmera).';
   if (/timed out|Operation timed out/i.test(e) || code === null) return 'a câmera não respondeu a tempo (IP, porta ou protocolo).';

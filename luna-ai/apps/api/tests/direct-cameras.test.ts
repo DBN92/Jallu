@@ -50,7 +50,7 @@ describe.skipIf(!hasFfmpeg)('câmeras diretas (Luna lê o RTSP com ffmpeg)', () 
       ['Conexão direta com a câmera (TCP, salvo)', false],
       ['Conexão direta com a câmera (UDP)', true],
     ]);
-    expect(diag[2]!.detail).toMatch(/recusou o pedido de vídeo \(400\)/);
+    expect(diag[2]!.detail).toMatch(/recusou o pedido \(400\)/);
   }, 60_000);
 
   it('recusou UDP e TCP: diz que não é o protocolo (câmera travada ou conexões demais)', async () => {
@@ -59,7 +59,7 @@ describe.skipIf(!hasFfmpeg)('câmeras diretas (Luna lê o RTSP com ffmpeg)', () 
     const created = (await ctx.inject('POST', '/api/cameras/direct', { name: 'Garagem', url: 'rtsp://192.168.15.112:554/onvif1', transport: 'udp' })).json;
     const r = await ctx.inject('POST', `/api/cameras/camera.luna_${created.id}/stream`);
     expect(r.status).toBe(502);
-    expect(r.json.message).toMatch(/UDP e por TCP.*tomada/);
+    expect(r.json.message).toMatch(/UDP e por TCP.*senha/);
   }, 60_000);
 
   it('cadastra sem expor a senha, substitui a câmera do HA de mesmo nome e entrega foto e vídeo HLS', async () => {
