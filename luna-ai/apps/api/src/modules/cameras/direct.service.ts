@@ -591,6 +591,7 @@ export class DirectCamerasService {
 
   /** Espera o arquivo da saída pedida; se a sessão foi reaberta com outras saídas no meio, tenta na nova. */
   private async sessionFile(entityId: string, need: Need, name: string, ms: number): Promise<string> {
+    let refused = 0;
     for (let attempt = 0; ; attempt++) {
       const s = await this.ensure(entityId, need);
       try {
@@ -600,6 +601,12 @@ export class DirectCamerasService {
         if (tried) await this.keepTransport(await this.row(entityId), tried);
         return file;
       } catch (e) {
+        if (s.retryOther) refused++;
+        if (refused >= 2) {
+          // Recusou UDP e TCP: não é o protocolo. Volta ao salvo e explica o que costuma ser
+          this.transportTry.delete(entityId.slice(DIRECT_PREFIX.length));
+          throw new AppError(502, 'A câmera recusou o vídeo por UDP e por TCP (erro 400). Costuma ser a câmera travada ou com conexões demais (app Yoosee aberto no celular, gravação contínua). Desligue a câmera da tomada por 10 s e tente de novo; se continuar, toque em diagnóstico.', 'camera_refused');
+        }
         if ((s.replaced || s.retryOther) && attempt < 2) continue;
         throw e;
       }
