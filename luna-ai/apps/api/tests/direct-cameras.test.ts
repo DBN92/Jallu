@@ -29,6 +29,20 @@ describe('endereço RTSP', () => {
 });
 
 describe.skipIf(!hasFfmpeg)('câmeras diretas (Luna lê o RTSP com ffmpeg)', () => {
+  it('câmera que recusa TCP com “400 Bad Request” (Yoosee): a Luna troca para UDP sozinha e lembra', async () => {
+    // TCP: o ffmpeg falha com a mesma mensagem da câmera; UDP: imagem
+    const yoosee = (_url: string, t: 'udp' | 'tcp') => (t === 'tcp' ? ['-f', 'image2', '-i', '/nao-existe/Server returned 400 Bad Request.jpg'] : synthetic());
+    ctx = await makeApp({}, { login: true, cameraInput: yoosee });
+    const created = (await ctx.inject('POST', '/api/cameras/direct', { name: 'Garagem', url: 'rtsp://192.168.15.112:554/onvif1', transport: 'tcp' })).json;
+    const entity = `camera.luna_${created.id}`;
+    const snap = await raw(`/api/cameras/${entity}/snapshot`);
+    expect(snap.statusCode).toBe(200);
+    expect(snap.rawPayload.subarray(0, 2).toString('hex')).toBe('ffd8');
+    const saved = ((await ctx.inject('GET', '/api/cameras/direct')).json.cameras ?? (await ctx.inject('GET', '/api/cameras/direct')).json) as { id: string; transport: string }[] | { items: unknown };
+    const list = Array.isArray(saved) ? saved : (Object.values(saved).find(Array.isArray) as { id: string; transport: string }[]);
+    expect(list.find((c) => c.id === created.id)?.transport).toBe('udp');
+  }, 60_000);
+
   it('cadastra sem expor a senha, substitui a câmera do HA de mesmo nome e entrega foto e vídeo HLS', async () => {
     ctx = await makeApp({}, { login: true, cameraInput: synthetic });
     ctx.ha.states.set('camera.entrada', { entity_id: 'camera.entrada', state: 'idle', attributes: { friendly_name: 'Entrada', supported_features: 2 } });

@@ -68,6 +68,8 @@ interface Outputs {
 }
 
 interface Session {
+  /** Falhou por recusar o protocolo: abrir de novo já com o outro */
+  retryOther?: boolean;
   /** Tempo sem uso até desligar */
   idleMs: number;
   proc: ChildProcess;
@@ -207,6 +209,23 @@ export class DirectCamerasService {
   private kindsFn: () => TuyaKind[] = () => this.tuyaKinds;
   /** Formato que funcionou por último em cada aparelho Tuya (alguns só entregam HLS) */
   private tuyaKind = new Map<string, TuyaKind>();
+  /** Câmera que recusou o protocolo salvo (erro 400 no SETUP): a próxima tentativa usa o outro */
+  private transportTry = new Map<string, 'udp' | 'tcp'>();
+
+  /** Protocolo desta abertura: o da nuvem é sempre TCP; senão o que está sendo testado ou o salvo */
+  private transportOf(r: Row, src: Source): 'udp' | 'tcp' {
+    if (src.tcp) return 'tcp';
+    return this.transportTry.get(r.id) ?? (r.transport === 'tcp' ? 'tcp' : 'udp');
+  }
+
+  /** O outro protocolo funcionou: passa a ser o salvo da câmera */
+  private async keepTransport(r: Row, t: 'udp' | 'tcp') {
+    this.transportTry.delete(r.id);
+    if ((r.transport === 'tcp' ? 'tcp' : 'udp') === t) return;
+    await this.db.directCamera.update({ where: { id: r.id }, data: { transport: t } }).catch(() => undefined);
+    r.transport = t;
+    console.warn(`[câmera] ${r.name}: a câmera só aceitou ${t.toUpperCase()}; passei a usar ${t.toUpperCase()}`);
+  }
 
   /** Endereço que o ffmpeg abre: RTSP com usuário/senha, ou o pedido na hora à nuvem Tuya */
   private async sourceUrl(url: string, username?: string | null, password?: string | null, kind?: TuyaKind): Promise<Source> {
@@ -450,7 +469,7 @@ export class DirectCamerasService {
   async recordInput(entityId: string): Promise<string[]> {
     const r = await this.row(entityId);
     const src = await this.sourceUrl(r.url, r.username, r.password);
-    return this.input(src.url, src.tcp || r.transport === 'tcp' ? 'tcp' : 'udp');
+    return this.input(src.url, this.transportOf(r, src));
   }
 
   private async start(entityId: string, out: Outputs): Promise<Session> {
@@ -474,7 +493,7 @@ export class DirectCamerasService {
       // Uma linha só nos filtros: em algumas câmeras HEVC as paralelas disparam e ocupam metade do processador
       '-filter_threads', '1',
       ...(keyOnly ? ['-skip_frame', 'nokey'] : []),
-      ...this.input(url, src.tcp || r.transport === 'tcp' ? 'tcp' : 'udp'),
+      ...this.input(url, this.transportOf(r, src)),
       // Vídeo H.264 leve (toca em tudo); 10 quadros/s, largura até 960 px — só enquanto alguém assiste
       ...(out.hls
         ? [
@@ -518,7 +537,20 @@ export class DirectCamerasService {
       s.exited = true;
       if (this.sessions.get(entityId) === s) this.sessions.delete(entityId);
       // Nuvem Tuya sem nenhuma imagem neste formato: a próxima tentativa (automática) usa o outro
-      if (src.tuya && !s.replaced && !existsSync(join(dir, 'latest.jpg'))) {
+      const gotImage = existsSync(join(dir, 'latest.jpg'));
+      if (!src.tuya && !s.replaced) {
+        const t = this.transportOf(r, src);
+        if (gotImage) {
+          if (this.transportTry.has(r.id)) void this.keepTransport(r, t);
+        } else if (TRANSPORT_REFUSED.test(s.stderr.join('\n'))) {
+          // A câmera recusou o protocolo (ex.: Yoosee só aceita UDP): a próxima tentativa usa o outro
+          const other = t === 'tcp' ? 'udp' : 'tcp';
+          this.transportTry.set(r.id, other);
+          s.retryOther = true;
+          console.warn(`[câmera] ${r.name}: recusou ${t.toUpperCase()} (${redact(s.stderr.slice(-2).join(' | '))}); próxima tentativa em ${other.toUpperCase()}`);
+        }
+      }
+      if (src.tuya && !s.replaced && !gotImage) {
         const list = this.kindsFn();
         const next = list[(list.indexOf(src.tuya.kind) + 1) % list.length] ?? src.tuya.kind;
         this.tuyaKind.set(src.tuya.id, next);
@@ -562,9 +594,13 @@ export class DirectCamerasService {
     for (let attempt = 0; ; attempt++) {
       const s = await this.ensure(entityId, need);
       try {
-        return await this.waitFile(entityId, s, name, ms);
+        const file = await this.waitFile(entityId, s, name, ms);
+        // Veio imagem com o outro protocolo: ele passa a ser o salvo da câmera
+        const tried = this.transportTry.get(entityId.slice(DIRECT_PREFIX.length));
+        if (tried) await this.keepTransport(await this.row(entityId), tried);
+        return file;
       } catch (e) {
-        if (s.replaced && attempt < 2) continue;
+        if ((s.replaced || s.retryOther) && attempt < 2) continue;
         throw e;
       }
     }
@@ -603,9 +639,26 @@ export class DirectCamerasService {
     if (!ff) throw new AppError(503, 'ffmpeg não está instalado no servidor.', 'no_ffmpeg');
     const r = await this.row(entityId);
     const src = await this.sourceUrl(r.url, r.username, r.password);
-    const url = src.url;
+    const t = this.transportOf(r, src);
+    try {
+      return await this.grabFrame(ff, src.url, t);
+    } catch (e) {
+      // Recusou o protocolo: tenta o outro uma vez e, se der imagem, passa a usar ele
+      if (!(e instanceof FrameError)) throw e;
+      if (src.tcp || !TRANSPORT_REFUSED.test(e.stderr)) throw e.toAppError();
+      const other = t === 'tcp' ? 'udp' : 'tcp';
+      const buf = await this.grabFrame(ff, src.url, other).catch((e2) => {
+        throw e2 instanceof FrameError ? e2.toAppError() : e2;
+      });
+      await this.keepTransport(r, other);
+      return buf;
+    }
+  }
+
+  /** Um quadro JPEG da câmera (até 20 s) */
+  private grabFrame(ff: string, url: string, transport: 'udp' | 'tcp') {
     return new Promise<Buffer>((done, fail) => {
-      const proc = spawn(ff, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...this.input(url, src.tcp || r.transport === 'tcp' ? 'tcp' : 'udp'), '-map', '0:v:0', '-frames:v', '1', '-q:v', '4', '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1'], {
+      const proc = spawn(ff, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...this.input(url, transport), '-map', '0:v:0', '-frames:v', '1', '-q:v', '4', '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1'], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       const chunks: Buffer[] = [];
@@ -617,7 +670,7 @@ export class DirectCamerasService {
         clearTimeout(timer);
         const buf = Buffer.concat(chunks);
         if (buf.length > 500) done(buf);
-        else fail(new AppError(502, `Sem imagem da câmera: ${explain(err, 1)}`, 'camera_error'));
+        else fail(new FrameError(err));
       });
     });
   }
@@ -714,6 +767,23 @@ export function summarizeVideo(stderr: string): string | null {
   return /frame=\s*[1-9]/.test(stderr) ? 'vídeo recebido' : null;
 }
 
+/**
+ * A câmera recusou o pedido de vídeo pelo protocolo usado: “400 Bad Request” no SETUP (as Yoosee
+ * respondem assim ao TCP, e sem o número do pedido: “CSeq 3 expected, 0 received”), 461 ou
+ * “Nonmatching transport”.
+ */
+const TRANSPORT_REFUSED = /CSeq \d+ expected, 0 received|400 Bad Request|461 Unsupported transport|Nonmatching transport/i;
+
+/** Falha ao pegar um quadro (guarda a saída do ffmpeg para decidir se tenta o outro protocolo) */
+class FrameError extends Error {
+  constructor(readonly stderr: string) {
+    super('sem imagem');
+  }
+  toAppError() {
+    return new AppError(502, `Sem imagem da câmera: ${explain(this.stderr, 1)}`, 'camera_error');
+  }
+}
+
 /** Traduz os erros mais comuns do ffmpeg para o usuário (sem expor a senha). */
 /** Tira os endereços (que levam usuário/senha ou o token temporário da nuvem) das mensagens */
 function redact(text: string) {
@@ -723,6 +793,8 @@ function redact(text: string) {
 function explain(stderr: string, code: number | null): string {
   const e = redact(stderr);
   if (/401|Unauthorized/i.test(e)) return 'usuário ou senha da câmera incorretos (401).';
+  if (TRANSPORT_REFUSED.test(stderr) && /rtsp:\/\/127\.0\.0\.1/.test(stderr)) return 'o go2rtc não conseguiu abrir a câmera pela nuvem Tuya (400); a Luna tenta outro formato na próxima vez.';
+  if (TRANSPORT_REFUSED.test(e)) return 'a câmera recusou o pedido de vídeo (400) por este protocolo; a Luna tenta o outro (UDP ↔ TCP) sozinha. As Yoosee só aceitam UDP.';
   if (/Nonmatching transport|Invalid data found/i.test(e)) return 'a câmera não aceitou este protocolo. Troque UDP ↔ TCP.';
   if (/Connection refused/i.test(e)) return 'a câmera recusou a conexão (porta errada ou muitas conexões abertas; reinicie a câmera).';
   if (/timed out|Operation timed out/i.test(e) || code === null) return 'a câmera não respondeu a tempo (IP, porta ou protocolo).';
