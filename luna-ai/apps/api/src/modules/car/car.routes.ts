@@ -1,0 +1,138 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { requireAuth } from '../../middleware/auth';
+import { AppError } from '../../lib/errors';
+import { checkJpeg, PRESETS } from './car.service';
+import { FUEL_KINDS } from './car.fuel';
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.');
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null));
+const km = z.number().int().min(0).max(2_000_000);
+const id = z.object({ id: z.string().regex(/^[a-f0-9]{12}$/) });
+
+const carBody = z.object({
+  model: z.string().trim().min(1).max(60),
+  year: z.number().int().min(1950).max(2100).nullable().optional().transform((v) => v ?? null),
+  nickname: text(40),
+  color: text(40),
+  plateEnd: z
+    .string()
+    .trim()
+    .regex(/^\d?$/, 'Final da placa: um número.')
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v : null)),
+  uf: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{0,2}$/)
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v.toUpperCase() : null)),
+  insurer: text(40),
+  insuranceDue: date.nullable().optional(),
+  km,
+  presets: z.array(z.enum(Object.keys(PRESETS) as [string, ...string[]])).max(12).optional(),
+});
+
+const itemBody = z.object({
+  id: z.string().regex(/^[a-f0-9]{12}$/).optional(),
+  name: z.string().trim().min(1).max(50),
+  icon: z.enum(['droplet', 'disc', 'wrench', 'brake', 'battery', 'shield', 'file', 'filter', 'wind', 'belt', 'car']),
+  mode: z.enum(['both', 'km', 'date']),
+  everyKm: km.min(100).nullable(),
+  everyMonths: z.number().int().min(1).max(120).nullable(),
+  lastKm: km.nullable(),
+  lastDate: date.nullable(),
+  dueDate: date.nullable(),
+  warnKm: km.max(20_000),
+  warnDays: z.number().int().min(0).max(120),
+  push: z.boolean(),
+  home: z.boolean(),
+  note: text(200),
+});
+
+const serviceBody = z.object({
+  date,
+  km: km.nullable(),
+  itemIds: z.array(z.string().regex(/^[a-f0-9]{12}$/)).max(20),
+  extra: text(60),
+  cost: z.number().min(0).max(1_000_000).nullable(),
+  place: text(60),
+  note: text(300),
+});
+
+const money = (max: number) => z.number().positive().max(max).nullable().optional().transform((v) => v ?? null);
+const fuelBody = z.object({
+  date,
+  km: km.nullable().optional().transform((v) => v ?? null),
+  liters: money(300),
+  total: money(5000),
+  price: money(20),
+  fuel: z.enum(FUEL_KINDS as [string, ...string[]]).transform((v) => v as (typeof FUEL_KINDS)[number]),
+  full: z.boolean(),
+  place: text(60),
+});
+
+/** Carro: situação, cadastro, km, plano de manutenção e serviços feitos (todos da casa). */
+export async function carRoutes(app: FastifyInstance) {
+  const { car } = app.services;
+  app.get('/api/car', { preHandler: requireAuth }, async () => car.status());
+  app.get('/api/car/summary', { preHandler: requireAuth }, async () => ({ summary: car.homeSummary() }));
+  app.put('/api/car', { preHandler: requireAuth }, async (req) => car.setCar(carBody.parse(req.body)));
+  app.post('/api/car/km', { preHandler: requireAuth }, async (req) => car.setKm(z.object({ km }).parse(req.body).km));
+  app.put('/api/car/items', { preHandler: requireAuth }, async (req) => {
+    const b = itemBody.parse(req.body);
+    if (b.mode !== 'date' && !b.everyKm && !b.everyMonths) throw new AppError(400, 'Informe a cada quantos km ou meses.', 'bad_request');
+    if (b.mode === 'km' && !b.everyKm) throw new AppError(400, 'Informe a cada quantos km.', 'bad_request');
+    return car.saveItem(b);
+  });
+  app.delete('/api/car/items/:id', { preHandler: requireAuth }, async (req) => car.removeItem(id.parse(req.params).id));
+  app.post('/api/car/services', { preHandler: requireAuth }, async (req) => {
+    const r = car.addService(serviceBody.parse(req.body));
+    return { ...r.status, created: r.record.id };
+  });
+  app.delete('/api/car/services/:id', { preHandler: requireAuth }, async (req) => car.removeService(id.parse(req.params).id));
+  app.post('/api/car/services/:id/photo', { preHandler: requireAuth }, async (req) => {
+    const { id: sid } = id.parse(req.params);
+    const file = await req.file();
+    if (!file) throw new AppError(400, 'Nenhuma foto enviada.', 'no_photo');
+    return car.savePhoto(sid, await file.toBuffer());
+  });
+  app.get('/api/car/services/:id/photo', { preHandler: requireAuth }, async (req, reply) => {
+    const buf = await car.photo(id.parse(req.params).id);
+    return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=86400').send(buf);
+  });
+
+  // Abastecimentos
+  app.post('/api/car/fuel', { preHandler: requireAuth }, async (req) => {
+    const r = car.addFuel(fuelBody.parse(req.body));
+    return { ...r.status, created: r.record.id };
+  });
+  app.delete('/api/car/fuel/:id', { preHandler: requireAuth }, async (req) => car.removeFuel(id.parse(req.params).id));
+  app.post('/api/car/fuel/:id/photo', { preHandler: requireAuth }, async (req) => {
+    const { id: fid } = id.parse(req.params);
+    const file = await req.file();
+    if (!file) throw new AppError(400, 'Nenhuma foto enviada.', 'no_photo');
+    return car.saveFuelPhoto(fid, await file.toBuffer());
+  });
+  app.get('/api/car/fuel/:id/photo', { preHandler: requireAuth }, async (req, reply) => {
+    const buf = await car.fuelPhoto(id.parse(req.params).id);
+    return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=86400').send(buf);
+  });
+  // Lê a foto do visor da bomba (não guarda nada: a foto só fica salva se o abastecimento for salvo)
+  app.post('/api/car/fuel/read', { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const file = await req.file();
+    if (!file) throw new AppError(400, 'Nenhuma foto enviada.', 'no_photo');
+    const buf = await file.toBuffer();
+    checkJpeg(buf);
+    return car.readPump(buf);
+  });
+}
