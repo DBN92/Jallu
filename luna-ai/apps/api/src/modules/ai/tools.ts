@@ -208,22 +208,23 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'luiza_status',
     description:
-      'Luiza, a filha do usuário (gestação ou bebê): semanas de gestação, data prevista, próximas consultas e exames, perguntas anotadas para a consulta, mala da maternidade, vacinas (da mãe e da bebê), crescimento com percentis da OMS, mamadas/fraldas/sono de hoje, remédios e marcos. Use para “quando é a próxima consulta?”, “quanto falta?”, “qual a próxima vacina?”, “quando foi a última mamada?”.',
+      'Luiza, a filha do usuário (gestação ou bebê): semanas de gestação, data prevista, próximas consultas e exames, perguntas anotadas para a consulta, mala da maternidade, vacinas (da mãe e da bebê), crescimento com percentis da OMS, mamadas/fraldas/sono de hoje, remédios, marcos e o controle glicêmico da mãe (diabetes gestacional: medidas de hoje, médias e metas). Use para “como está a glicemia?”, “quando é a próxima consulta?”, “quanto falta?”, “qual a próxima vacina?”, “quando foi a última mamada?”.',
     parameters: { type: 'object', properties: {} },
   },
   {
     name: 'luiza_log',
     description:
-      'Registra algo da Luiza quando o usuário CONTAR ou PEDIR para anotar: pergunta para a obstetra/pediatra (“pergunta pra pediatra se pode dar ovo”), consulta ou exame marcado, mamada, fralda, sono, febre (temperatura), remédio dado, peso/altura/cabeça medidos, vacina tomada ou um marco (“ela sorriu hoje”). Nunca dê orientação médica: só anote.',
+      'Registra algo da Luiza quando o usuário CONTAR ou PEDIR para anotar: pergunta para a obstetra/pediatra (“pergunta pra pediatra se pode dar ovo”), consulta ou exame marcado, mamada, fralda, sono, febre (temperatura), remédio dado, peso/altura/cabeça medidos, vacina tomada, um marco (“ela sorriu hoje”) ou a glicemia da mãe (“glicemia em jejum deu 88”, “uma hora depois do almoço deu 132”). Nunca dê orientação médica: só anote.',
     parameters: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: ['pergunta', 'consulta', 'exame', 'mamada', 'fralda', 'sono', 'febre', 'remedio', 'medida', 'vacina', 'marco'] },
+        type: { type: 'string', enum: ['pergunta', 'consulta', 'exame', 'mamada', 'fralda', 'sono', 'febre', 'remedio', 'medida', 'vacina', 'marco', 'glicemia'] },
+        moment: { type: 'string', enum: ['jejum', 'cafe', 'almoco', 'jantar', 'dormir', 'outro'], description: 'Glicemia: momento da medida (cafe/almoco/jantar = depois da refeição)' },
         text: { type: 'string', description: 'Pergunta, título da consulta/exame, nome do remédio ou da vacina, descrição do marco ou detalhe (ex.: “peito esquerdo”, “cocô”)' },
         date: { type: 'string', description: 'Data AAAA-MM-DD (consulta/exame: a data marcada; demais: padrão hoje)' },
         time: { type: 'string', description: 'Hora HH:MM (consulta/exame marcada, ou quando aconteceu)' },
         place: { type: 'string', description: 'Onde (consulta/exame), se disse' },
-        value: { type: 'number', description: 'Febre: temperatura em °C · sono/mamada: minutos' },
+        value: { type: 'number', description: 'Febre: temperatura em °C · sono/mamada: minutos · glicemia: mg/dL' },
         weight: { type: 'number', description: 'Peso em kg (medida)' },
         length: { type: 'number', description: 'Altura/comprimento em cm (medida)' },
         head: { type: 'number', description: 'Perímetro da cabeça em cm (medida)' },
@@ -657,6 +658,14 @@ export class ToolExecutor {
               if (!v) return { output: { ok: false, erro: 'Não achei essa vacina pendente no calendário. Peça para marcar no app Luiza.' } };
               lz.setVaccine(v.id, date, ctx.userId);
               return done(`vacina ${v.name} em ${date}`);
+            }
+            case 'glicemia': {
+              const v = num(args.value);
+              if (!v || v < 20 || v > 600) return { output: { ok: false, erro: 'Qual foi o valor (mg/dL)?' } };
+              const m = str(args.moment);
+              if (!['jejum', 'cafe', 'almoco', 'jantar', 'dormir', 'outro'].includes(m)) return { output: { ok: false, erro: 'Pergunte se foi em jejum ou depois de qual refeição.' } };
+              const r = lz.addGlucose({ at: time ? lz.localIso(date, time) : null, value: v, moment: m as 'jejum', note: txt || null, source: 'digitado' }, ctx.userId);
+              return done(`glicemia ${r.item.value} mg/dL (${r.item.label})`, { meta: r.item.limit, acima_da_meta: r.item.high });
             }
             case 'marco':
               if (!txt) return { output: { ok: false, erro: 'Qual foi o marco?' } };

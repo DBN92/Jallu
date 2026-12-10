@@ -122,6 +122,36 @@ export interface LuizaStatus {
   milestones: Milestone[];
   room: { temp: string | null; hum: string | null; camera?: string | null };
   alerts: Alerts;
+  glucose?: GlucoseStatus;
+}
+/** Controle glicêmico (diabetes gestacional) */
+export type GluMoment = 'jejum' | 'cafe' | 'almoco' | 'jantar' | 'dormir' | 'outro';
+export type GluMain = 'jejum' | 'cafe' | 'almoco' | 'jantar';
+export interface Glucose {
+  id: string;
+  at: string;
+  value: number;
+  moment: GluMoment;
+  note: string | null;
+  source: 'foto' | 'digitado';
+  by: string | null;
+  label: string;
+  limit: number | null;
+  high: boolean;
+}
+export interface GluSettings {
+  fasting: number;
+  after1h: number;
+  after2h: number;
+  afterHours: 1 | 2;
+  reminders: Record<GluMain, { on: boolean; at: string }>;
+  notifyPapai: boolean;
+}
+export interface GlucoseStatus {
+  settings: GluSettings;
+  today: { moment: GluMain; label: string; entry: Glucose | null; remindAt: string | null }[];
+  entries: Glucose[];
+  week: { days: number; count: number; inTargetPct: number | null; avgFasting: number | null; avgAfter: number | null; above: number; aboveText: string };
 }
 /** Avisos no celular e o tempo de cada um */
 export interface Alerts {

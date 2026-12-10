@@ -71,6 +71,7 @@ import { carRoutes } from './modules/car/car.routes';
 import { readPump } from './modules/car/car.reader';
 import { LuizaService } from './modules/luiza/luiza.service';
 import { luizaRoutes } from './modules/luiza/luiza.routes';
+import { readGlucose } from './modules/luiza/glucose';
 import { washerRoutes } from './modules/washer/washer.routes';
 import { houseRoutes } from './modules/house/house.routes';
 import { photosRoutes } from './modules/photos/photos.routes';
@@ -230,7 +231,10 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   tools.setCar(car);
   // Luiza: avisos vão para o app “Luiza” dos iPhones da mamãe e do papai (se instalado), senão para todos
   const luiza = new LuizaService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test' ? { due: '2027-01-27' } : null);
-  luiza.notify = (title, body, tag) => void push.broadcastPreferring('Luiza', { title, body, url: '/luiza/app', tag, icon: '/luiza/icon-192.png' }).catch(() => undefined);
+  luiza.notify = (title, body, tag, userId) =>
+    void push.broadcast({ title, body, url: tag.startsWith('luiza-glicemia') ? '/luiza/app?glicemia=1' : '/luiza/app', tag, icon: '/luiza/icon-192.png' }, { app: 'Luiza', userId }).catch(() => undefined);
+  // Glicemia: só a foto do visor do aparelho sai do servidor, para a Groq ler o número (nada fica guardado)
+  luiza.readGlucose = (jpeg) => readGlucose(jpeg, { baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_VISION_MODEL, fetch: deps.fetch?.openai });
   luiza.changed = () => hub.broadcast({ type: 'luiza_update' });
   tools.setLuiza(luiza);
   people.notify = (title, body) => void push.broadcast({ title, body, url: '/', tag: 'pessoas' }).catch(() => undefined);

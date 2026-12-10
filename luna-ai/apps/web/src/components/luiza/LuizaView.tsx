@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Baby, Check, Droplet, FileText, Luggage, Milk, Moon, Pill, Plus, Star, Stethoscope, Syringe, Thermometer } from 'lucide-react';
 import { useLuiza, GROUP_NAME, ago, brDay, dec, hhmm, hm, inDays, longDay, monthShort, pctText, weekDay, type AgendaItem, type BagGroup, type Growth, type GrowthKind, type Level, type LogKind, type LuizaStatus, type Med, type Vaccine } from '../../stores/luiza';
 import { GrowthChart } from './GrowthChart';
+import { GlucoseCard, GlucoseHistory } from './Glucose';
 import { useCameras } from '../../stores/cameras';
 import { CameraThumb } from '../CameraPlayer';
 import { CameraInfo } from '../CameraInfo';
@@ -53,6 +54,9 @@ export function LuizaView({ section }: { section: LuizaSection }) {
     first: <FirstDays st={st} />,
     growth: baby ? <GrowthCard st={st} setOpen={setOpen} /> : null,
     milestones: <Milestones st={st} setOpen={setOpen} />,
+    // Glicemia: na gestação (ou se mediu nas últimas 2 semanas)
+    glucose: showGlu(st) ? <GlucoseCard st={st} /> : null,
+    gluHist: showGlu(st) ? <GlucoseHistory st={st} /> : null,
     birth: !baby ? <BirthCard st={st} onBirth={() => setOpen({ k: 'birth' })} /> : null,
   };
   const role = !st.myRole ? (
@@ -77,6 +81,8 @@ export function LuizaView({ section }: { section: LuizaSection }) {
             {cards.camera}
             {baby && cards.today}
           </div>
+          {cards.glucose}
+          {cards.gluHist}
           {baby ? cards.growth : cards.agenda}
           {baby ? cards.vacBebe : cards.bag}
           {baby ? cards.agenda : cards.questions}
@@ -86,8 +92,8 @@ export function LuizaView({ section }: { section: LuizaSection }) {
     );
   } else {
     const order: Record<Exclude<LuizaSection, 'all'>, string[]> = {
-      home: baby ? ['mets', 'camera', 'today', 'meds', 'agenda', 'questions'] : ['hero', 'mets', 'camera', 'agenda', 'questions'],
-      saude: baby ? ['vacBebe', 'meds', 'agenda', 'first'] : ['vacMae', 'agenda', 'vacBebe'],
+      home: baby ? ['mets', 'glucose', 'camera', 'today', 'meds', 'agenda', 'questions'] : ['hero', 'glucose', 'mets', 'camera', 'agenda', 'questions'],
+      saude: baby ? ['vacBebe', 'meds', 'agenda', 'first', 'gluHist'] : ['gluHist', 'vacMae', 'agenda', 'vacBebe'],
       preparar: ['bag', 'first', 'birth'],
       cresc: ['growth'],
       marcos: ['milestones'],
@@ -117,6 +123,7 @@ export function LuizaView({ section }: { section: LuizaSection }) {
   );
 }
 type SetOpen = (o: Open) => void;
+const showGlu = (st: LuizaStatus) => !!st.glucose && (st.phase !== 'bebe' || st.glucose.entries.some((e) => Date.now() - Date.parse(e.at) < 14 * 86_400_000));
 
 /* ---------------- Gestação: contagem e semanas ---------------- */
 function Ring({ pct, big, small }: { pct: number; big: string; small: string }) {

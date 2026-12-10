@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { badRequest, notFound } from '../../lib/errors';
+import { GLU_MAIN, gluText, mergeGlu, stats, view, type GluMoment, type GluSettings, type Glucose, type GlucoseStatus } from './glucose';
 import { BAG_SEED, FIRST_DAYS, VACCINES_SUS, curves, percentile, sizeAt, tipAt, type BagGroup, type GrowthKind, type VaccineWho } from './luiza.data';
 
 export type Role = 'mamae' | 'papai';
@@ -134,6 +135,9 @@ interface Store {
   roomAuto?: boolean;
   alerts?: Alerts;
   cameraAuto?: boolean;
+  /** Controle glicêmico (diabetes gestacional) */
+  glucose?: Glucose[];
+  gluSettings?: Partial<GluSettings>;
   sent: Record<string, string>;
   lastRun: string | null;
 }
@@ -185,6 +189,7 @@ export interface LuizaStatus {
   milestones: Milestone[];
   room: { temp: string | null; hum: string | null; camera?: string | null };
   alerts: Alerts;
+  glucose: GlucoseStatus;
 }
 
 const DAY = 86_400_000;
@@ -225,8 +230,13 @@ export class LuizaService {
   private file: string;
   private s: Store;
   private timer: NodeJS.Timeout | null = null;
-  notify: (title: string, body: string, tag: string) => void = () => {};
+  /** Aviso no app Luiza; com userId, só para aquela pessoa */
+  notify: (title: string, body: string, tag: string, userId?: string) => void = () => {};
   changed: () => void = () => {};
+  /** Lê o valor da foto do visor do glicosímetro (Groq); trocado no app.ts */
+  readGlucose: (jpeg: Buffer) => Promise<{ value: number | null }> = async () => {
+    throw badRequest('Leitura de foto indisponível.');
+  };
 
   constructor(
     dataDir: string,
@@ -448,7 +458,68 @@ export class LuizaService {
       milestones: [...this.s.milestones].sort((a, b) => b.date.localeCompare(a.date)),
       room: this.s.room,
       alerts: this.alerts,
+      glucose: this.glucoseStatus(),
     };
+  }
+
+  // ----- Controle glicêmico -----
+  get gluSettings(): GluSettings {
+    return mergeGlu(this.s.gluSettings);
+  }
+  private userOf(role: Role) {
+    return Object.entries(this.s.roles).find(([, r]) => r === role)?.[0];
+  }
+  glucoseStatus(): GlucoseStatus {
+    const set = this.gluSettings;
+    const today = this.today();
+    const all = [...(this.s.glucose ?? [])].sort((a, b) => b.at.localeCompare(a.at)).map((g) => view(g, set));
+    const todays = all.filter((g) => this.dayOf(g.at) === today);
+    const from = addDays(today, -6);
+    return {
+      settings: set,
+      today: GLU_MAIN.map((m) => {
+        const entry = todays.find((g) => g.moment === m) ?? null;
+        const r = set.reminders[m];
+        return { moment: m, label: view({ id: '', at: '', value: 0, moment: m, note: null, source: 'digitado', by: null }, set).label, entry, remindAt: !entry && r.on ? r.at : null };
+      }),
+      entries: all.filter((g) => this.dayOf(g.at) >= addDays(today, -89)),
+      week: stats(all.filter((g) => this.dayOf(g.at) >= from), 7),
+    };
+  }
+  addGlucose(b: { at?: string | null; value: number; moment: GluMoment; note: string | null; source: 'foto' | 'digitado' }, userId?: string | null) {
+    const at = b.at ? new Date(b.at) : this.now();
+    if (Number.isNaN(at.getTime()) || at.getTime() > this.now().getTime() + 5 * 60_000) throw badRequest('Horário inválido.');
+    const g: Glucose = { id: newId(), at: at.toISOString(), value: Math.round(b.value), moment: b.moment, note: b.note, source: b.source, by: this.who(userId) };
+    (this.s.glucose ??= []).push(g);
+    if (this.s.glucose.length > 3000) this.s.glucose = this.s.glucose.slice(-3000);
+    const v = view(g, this.gluSettings);
+    // Passou da meta: avisa o papai (se ela ligou) — nunca quem acabou de registrar
+    if (v.high && this.gluSettings.notifyPapai) {
+      const papai = this.userOf('papai');
+      if (papai && papai !== userId) this.notify('Glicemia acima da meta', `${gluText(v)} (meta ${v.limit}).${g.by ? ` Registrado por ${g.by}.` : ''}`, `luiza-glicemia-${g.id}`, papai);
+    }
+    this.save();
+    return { item: v, status: this.status(userId) };
+  }
+  updateGlucose(id: string, b: { at?: string | null; value?: number; moment?: GluMoment; note?: string | null }, userId?: string | null) {
+    const g = (this.s.glucose ?? []).find((x) => x.id === id);
+    if (!g) throw notFound('Medida não encontrada.');
+    if (b.at) {
+      const at = new Date(b.at);
+      if (Number.isNaN(at.getTime()) || at.getTime() > this.now().getTime() + 5 * 60_000) throw badRequest('Horário inválido.');
+      g.at = at.toISOString();
+    }
+    if (b.value !== undefined) g.value = Math.round(b.value);
+    if (b.moment !== undefined) g.moment = b.moment;
+    if (b.note !== undefined) g.note = b.note;
+    this.save();
+    return this.status(userId);
+  }
+  setGluSettings(b: Partial<Omit<GluSettings, 'reminders'>> & { reminders?: Partial<GluSettings['reminders']> }, userId?: string | null) {
+    const cur = this.gluSettings;
+    this.s.gluSettings = { ...cur, ...b, reminders: { ...cur.reminders, ...b.reminders } };
+    this.save();
+    return this.status(userId);
   }
 
   /** Curvas da OMS do nascimento até a idade atual (com folga), para o gráfico */
@@ -627,8 +698,8 @@ export class LuizaService {
     return this.status(userId);
   }
 
-  remove(col: 'agenda' | 'questions' | 'bag' | 'vaccines' | 'growth' | 'logs' | 'meds' | 'milestones', id: string, userId?: string | null) {
-    const list = this.s[col] as { id: string }[];
+  remove(col: 'agenda' | 'questions' | 'bag' | 'vaccines' | 'growth' | 'logs' | 'meds' | 'milestones' | 'glucose', id: string, userId?: string | null) {
+    const list = (this.s[col] ?? []) as { id: string }[];
     if (!list.some((x) => x.id === id)) throw notFound('Item não encontrado.');
     (this.s[col] as { id: string }[]) = list.filter((x) => x.id !== id);
     if (col === 'meds') this.s.logs = this.s.logs.map((l) => (l.medId === id ? { ...l, medId: null } : l));
@@ -736,6 +807,21 @@ export class LuizaService {
         }
       }
     }
+    // Glicemia: lembrete na hora escolhida, só para a mamãe, se a medida do momento ainda não foi registrada
+    if (st.phase !== 'bebe' || (this.s.glucose ?? []).some((g) => nowMs - Date.parse(g.at) < 14 * DAY)) {
+      const mamae = this.userOf('mamae');
+      for (const slot of st.glucose.today) {
+        if (!slot.remindAt || hmNow < slot.remindAt || hmNow >= '23:30') continue;
+        const key = `glu:${slot.moment}`;
+        if (this.s.sent[key] === today) continue;
+        // Só dentro de 2 horas do horário (Luna ligada mais tarde não manda lembrete velho)
+        if (Date.parse(this.localIso(today, slot.remindAt)) < nowMs - 2 * 3_600_000) continue;
+        this.s.sent[key] = today;
+        dirty = true;
+        const what = slot.moment === 'jejum' ? 'em jejum' : slot.label.charAt(0).toLowerCase() + slot.label.slice(1);
+        this.notify('Hora de medir a glicemia', `Medida ${what}. Toque para registrar (foto do aparelho ou digitando).`, `luiza-glicemia-${slot.moment}`, mamae);
+      }
+    }
     if (dirty) this.save();
   }
 
@@ -772,6 +858,14 @@ export class LuizaService {
       remedios: st.meds.filter((m) => m.active).map((m) => ({ remedio: m.name, dose: m.dose, a_cada_horas: m.everyHours, ultima: m.lastAt, proxima: m.nextAt })),
       ultimos_registros: st.logs.slice(0, 8).map((l) => ({ o_que: l.kind, quando: l.at, valor: l.value, detalhe: l.detail, por: l.by })),
       marcos: st.milestones.slice(0, 5).map((m) => ({ data: m.date, marco: m.text })),
+      glicemia: (st.glucose.entries.length || st.phase === 'gestacao')
+        ? {
+            metas_mg_dl: { jejum: st.glucose.settings.fasting, apos_refeicao: st.glucose.settings.afterHours === 1 ? st.glucose.settings.after1h : st.glucose.settings.after2h, medir_apos_horas: st.glucose.settings.afterHours },
+            hoje: st.glucose.today.map((t) => ({ momento: t.label, valor: t.entry?.value ?? null, hora: t.entry ? this.timeOf(t.entry.at) : null, acima_da_meta: t.entry?.high ?? null })),
+            ultimos_7_dias: { medicoes: st.glucose.week.count, dentro_da_meta_pct: st.glucose.week.inTargetPct, media_jejum: st.glucose.week.avgFasting, media_apos_refeicao: st.glucose.week.avgAfter, acima_da_meta: st.glucose.week.aboveText },
+            ultimas: st.glucose.entries.slice(0, 12).map((g) => ({ quando: g.at, valor: g.value, momento: g.label, acima_da_meta: g.high, comeu: g.note, por: g.by })),
+          }
+        : undefined,
       aviso: 'Informações de acompanhamento. Para dúvidas de saúde, oriente procurar o pediatra ou a obstetra.',
     };
   }

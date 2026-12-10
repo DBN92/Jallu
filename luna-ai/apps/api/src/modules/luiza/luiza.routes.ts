@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireAuth } from '../../middleware/auth';
 import { AppError } from '../../lib/errors';
+import { checkJpeg } from '../car/car.service';
 import type { HaState } from '../../integrations/home-assistant/types';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.');
@@ -57,7 +58,27 @@ const vaccineBody = z.object({
   note: text(80),
 });
 
-const cols = ['agenda', 'questions', 'bag', 'vaccines', 'growth', 'logs', 'meds', 'milestones'] as const;
+const gluBody = z.object({
+  at: z.string().datetime({ offset: true }).nullable().optional(),
+  value: z.number().int('Valor inteiro em mg/dL.').min(20, 'Valor fora do possível (20 a 600 mg/dL).').max(600, 'Valor fora do possível (20 a 600 mg/dL).'),
+  moment: z.enum(['jejum', 'cafe', 'almoco', 'jantar', 'dormir', 'outro']),
+  note: text(120),
+  source: z.enum(['foto', 'digitado']).default('digitado'),
+});
+const hhmmRe = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida.');
+const reminder = z.object({ on: z.boolean(), at: hhmmRe });
+const gluSettingsBody = z
+  .object({
+    fasting: z.number().int().min(60).max(200),
+    after1h: z.number().int().min(80).max(250),
+    after2h: z.number().int().min(80).max(250),
+    afterHours: z.union([z.literal(1), z.literal(2)]),
+    reminders: z.object({ jejum: reminder, cafe: reminder, almoco: reminder, jantar: reminder }).partial(),
+    notifyPapai: z.boolean(),
+  })
+  .partial();
+
+const cols = ['agenda', 'questions', 'bag', 'vaccines', 'growth', 'logs', 'meds', 'milestones', 'glucose'] as const;
 const uid = (req: FastifyRequest) => req.user?.id ?? null;
 
 /** Lê temperatura e umidade dos sensores escolhidos (Home Assistant) */
@@ -165,6 +186,17 @@ export async function luizaRoutes(app: FastifyInstance) {
   app.post('/api/luiza/logs', { preHandler: requireAuth }, async (req) => luiza.addLog(logBody.parse(req.body), uid(req)).status);
   app.put('/api/luiza/meds', { preHandler: requireAuth }, async (req) => luiza.saveMed(medBody.parse(req.body), uid(req)));
   app.post('/api/luiza/milestones', { preHandler: requireAuth }, async (req) => luiza.addMilestone(z.object({ date, text: z.string().trim().min(1).max(120) }).parse(req.body), uid(req)));
+  // Controle glicêmico
+  app.post('/api/luiza/glucose', { preHandler: requireAuth }, async (req) => luiza.addGlucose(gluBody.parse(req.body), uid(req)).status);
+  app.put('/api/luiza/glucose/:id', { preHandler: requireAuth }, async (req) => luiza.updateGlucose(id.parse(req.params).id, gluBody.omit({ source: true }).partial().parse(req.body), uid(req)));
+  app.put('/api/luiza/glucose-settings', { preHandler: requireAuth }, async (req) => luiza.setGluSettings(gluSettingsBody.parse(req.body), uid(req)));
+  app.post('/api/luiza/glucose/read', { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const file = await req.file();
+    if (!file) throw new AppError(400, 'Nenhuma foto enviada.', 'no_photo');
+    const buf = await file.toBuffer();
+    checkJpeg(buf);
+    return luiza.readGlucose(buf);
+  });
   app.delete('/api/luiza/:col/:id', { preHandler: requireAuth }, async (req) => {
     const p = z.object({ col: z.enum(cols), id: z.string().regex(/^[a-z0-9]{6,12}$/) }).parse(req.params);
     return luiza.remove(p.col, p.id, uid(req));
