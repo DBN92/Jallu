@@ -13,7 +13,13 @@ export interface BackupStatus {
   bytes?: number;
   mirrored?: number;
   kept?: number;
+  keepDays?: number;
+  /** dia mais antigo guardado (AAAA-MM-DD) */
+  oldest?: string;
+  /** hoje + todas as fotos/anexos guardados */
+  sizeBytes?: number;
   freeBytes?: number | null;
+  totalBytes?: number | null;
 }
 
 const HOUR = 3_600_000;

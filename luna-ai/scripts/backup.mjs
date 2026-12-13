@@ -32,7 +32,9 @@ function writeStatus(s) {
     } catch {
       /* primeira vez */
     }
-    const out = { ...s, at: new Date().toISOString(), lastOk: s.ok ? new Date().toISOString() : (prev.lastOk ?? null), seconds: Math.round((Date.now() - started) / 1000) };
+    // Se falhar, os números da última cópia boa continuam (a tela mostra o que está guardado)
+    const base = s.ok ? s : { ...prev, ...s };
+    const out = { ...base, at: new Date().toISOString(), lastOk: s.ok ? new Date().toISOString() : (prev.lastOk ?? null), seconds: Math.round((Date.now() - started) / 1000) };
     fs.writeFileSync(statusFile, JSON.stringify(out, null, 1), { mode: 0o644 });
     // A Luna roda com o usuário dela: o arquivo fica com o mesmo dono da pasta de dados
     const st = fs.statSync(dataDir);
@@ -129,9 +131,11 @@ try {
   }
   fs.rmSync(today, { recursive: true, force: true });
   fs.renameSync(tmp, today);
+  const dailyBytes = bytes;
 
   // 2) Fotos e anexos: só o que é novo ou mudou
   let mirrored = 0;
+  let mirrorBytes = 0;
   const mirror = (from, to) => {
     for (const e of fs.readdirSync(from, { withFileTypes: true })) {
       const a = path.join(from, e.name);
@@ -139,6 +143,7 @@ try {
       if (e.isDirectory()) mirror(a, b);
       else if (e.isFile()) {
         const sa = fs.statSync(a);
+        mirrorBytes += sa.size;
         let same = false;
         try {
           const sb = fs.statSync(b);
@@ -167,14 +172,33 @@ try {
   for (const d of fs.readdirSync(dailyRoot)) if (d.endsWith('.parcial')) fs.rmSync(path.join(dailyRoot, d), { recursive: true, force: true });
 
   let free = null;
+  let total = null;
   try {
     const s = fs.statfsSync(destRoot);
     free = s.bavail * s.bsize;
+    total = s.blocks * s.bsize;
   } catch {
     /* Node antigo */
   }
-  const kept = Math.min(days.length, KEEP_DAYS);
-  writeStatus({ ok: true, error: null, dest, day, files, bytes, mirrored, kept, freeBytes: free, db: dbHow });
+  const keptDays = days.slice(Math.max(0, days.length - KEEP_DAYS));
+  const kept = keptDays.length;
+  writeStatus({
+    ok: true,
+    error: null,
+    dest,
+    day,
+    files,
+    bytes,
+    mirrored,
+    kept,
+    keepDays: KEEP_DAYS,
+    oldest: keptDays[0] ?? day,
+    // Tamanho de uma cópia completa: o dia de hoje + todas as fotos e anexos guardados
+    sizeBytes: dailyBytes + mirrorBytes,
+    freeBytes: free,
+    totalBytes: total,
+    db: dbHow,
+  });
   console.log(`✓ Cópia de ${day} em ${dest}: ${files} arquivos (${(bytes / 1024 ** 2).toFixed(1)} MB), ${mirrored} fotos/anexos novos, ${kept} dias guardados. Banco: ${dbHow ?? 'nenhum'}.`);
 } catch (e) {
   fs.rmSync(tmp, { recursive: true, force: true });

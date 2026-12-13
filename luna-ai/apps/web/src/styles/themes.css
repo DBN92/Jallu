@@ -907,6 +907,14 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .sy-server { margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px; }
 .sy-server-head { display: flex; align-items: center; gap: 12px; }
 .sy-server-head b { font-size: 16px; font-weight: 600; }
+.bk-card { margin-bottom: 16px; }
+.bk-head { display: flex; align-items: center; gap: 12px; }
+.bk-head b { font-size: 16px; font-weight: 600; }
+.bk-logo { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #a5f3fc; border: 1px solid rgba(125, 211, 252, 0.2); flex: none; }
+.bk-card .sy-metrics { margin-top: 14px; }
+.bk-card .sy-alert { margin-top: 12px; }
+.bk-hint { font-size: 12.5px; color: rgba(148, 163, 184, 0.95); margin-top: 10px; }
+.bk-hint code { display: inline-block; margin-top: 4px; font-size: 12px; background: rgba(125, 211, 252, 0.08); border: 1px solid rgba(125, 211, 252, 0.15); border-radius: 6px; padding: 1px 6px; color: #e0f2fe; overflow-wrap: anywhere; }
 .sy-disks .sy-row:last-child { border-bottom: 0; }
 
 /* ---------- Carro (página /carro e app separado /carro/app) ---------- */

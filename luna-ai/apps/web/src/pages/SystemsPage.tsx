@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { HardDriveDownload, RefreshCw } from 'lucide-react';
 import type { SystemStatusDto } from '@luna/shared/types';
 import { api, errorMessage } from '../services/api';
 import { Page } from '../components/Layout';
@@ -75,6 +75,132 @@ function ServerCard() {
               </b>
             </p>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface BackupInfo {
+  ok: boolean;
+  error: string | null;
+  dest: string | null;
+  at: string;
+  lastOk: string | null;
+  stale: boolean;
+  kept?: number;
+  keepDays?: number;
+  oldest?: string;
+  sizeBytes?: number;
+  mirrored?: number;
+  seconds?: number;
+  freeBytes?: number | null;
+  totalBytes?: number | null;
+}
+type BackupState = 'ok' | 'stale' | 'down' | 'off';
+export const backupState = (b: BackupInfo | null): BackupState => (!b ? 'off' : !b.ok ? 'down' : b.stale ? 'stale' : 'ok');
+const BK_PILL: Record<BackupState, [string, string]> = { ok: ['ok', 'Em dia'], stale: ['slow', 'Atrasada'], down: ['down', 'Falhou'], off: ['', 'Desligada'] };
+const hm = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** Texto da “Última cópia boa”: grande (hoje 03:21 / ontem / 12/12) e a linha pequena */
+export function lastOkText(b: BackupInfo, now = new Date()): { big: string; small: string } {
+  if (!b.lastOk) return { big: 'nenhuma', small: 'ainda não houve cópia boa' };
+  const d = new Date(b.lastOk);
+  const dayKey = (x: Date) => `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`;
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  const failed = !b.ok ? ' · a última falhou' : '';
+  if (dayKey(d) === dayKey(now)) {
+    const took = b.ok && b.seconds != null ? ` · levou ${b.seconds < 60 ? `${Math.max(1, b.seconds)} s` : `${Math.round(b.seconds / 60)} min`}` : '';
+    return { big: `hoje ${hm(d)}`, small: `${since(b.lastOk)}${took || failed}` };
+  }
+  const big = dayKey(d) === dayKey(yest) ? 'ontem' : ddmm(b.lastOk);
+  return { big, small: `${hm(d)}${failed || (b.stale ? ' · atrasada' : '')}` };
+}
+
+/** Cópia diária dos dados da Luna para outro HD (feita pelo timer luna-backup no servidor) */
+function BackupCard() {
+  const [b, setB] = useState<BackupInfo | null | undefined>(undefined);
+  useEffect(() => {
+    const load = () => document.visibilityState === 'visible' && api<{ backup: BackupInfo | null }>('/api/backup').then((r) => setB(r.backup), () => undefined);
+    load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  if (b === undefined) return null;
+  const st = backupState(b);
+  const [pill, label] = BK_PILL[st];
+  const mount = b?.dest?.replace(/\/LunaBackup\/?$/, '') || null;
+  const last = b ? lastOkText(b) : null;
+  const usedPct = b?.totalBytes && b.freeBytes != null ? Math.round((1 - b.freeBytes / b.totalBytes) * 100) : null;
+  const n = b?.mirrored ?? 0;
+  return (
+    <div className="sy-card bk-card">
+      <div className="bk-head">
+        <span className="bk-logo">
+          <HardDriveDownload className="h-5 w-5" strokeWidth={1.8} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <b>Cópia de segurança</b>
+          <p className="sy-mut truncate">{b ? `Todo dia às 03:17${mount ? ` · HD ${mount}` : ''}` : 'Ainda não configurada'}</p>
+        </div>
+        <span className={`sy-pill ${pill}`}>
+          <i />
+          {label}
+        </span>
+      </div>
+      {!b && (
+        <p className="bk-hint">
+          Os dados da Luna (Luiza, carro, gatos, fotos…) ainda não têm cópia em outro HD. No servidor:
+          <br />
+          <code>sudo bash scripts/backup-setup.sh</code>
+        </p>
+      )}
+      {b && !b.ok && (
+        <>
+          <p className="sy-alert">⚠ {b.error ?? 'A cópia falhou.'}</p>
+          <p className="bk-hint">
+            Depois de montar o HD, no servidor:
+            <br />
+            <code>sudo bash scripts/backup-setup.sh --agora</code>
+          </p>
+        </>
+      )}
+      {b && b.ok && b.stale && (
+        <p className="bk-hint">
+          Faz mais de um dia sem cópia (o servidor estava desligado na hora?). No servidor:
+          <br />
+          <code>sudo bash scripts/backup-setup.sh --agora</code>
+        </p>
+      )}
+      {b && last && (
+        <div className="sy-metrics">
+          <div className="sy-metric">
+            <small>Última cópia boa</small>
+            <b>{last.big}</b>
+            <small>{last.small}</small>
+          </div>
+          <div className="sy-metric">
+            <small>Dias guardados</small>
+            <b>{b.kept ?? '—'}</b>
+            <small>{b.kept != null ? `de ${b.keepDays ?? 30}${b.oldest ? ` · o mais antigo ${ddmm(b.oldest)}` : ''}` : '—'}</small>
+          </div>
+          <div className="sy-metric">
+            <small>Tamanho</small>
+            <b>{fmtBytes(b.sizeBytes)}</b>
+            <small>{!b.ok ? 'na última cópia boa' : b.mirrored == null ? '—' : n ? `+${n} ${n === 1 ? 'foto nova' : 'fotos novas'} hoje` : 'sem fotos novas hoje'}</small>
+          </div>
+          <div className="sy-metric">
+            <small>Livre no HD da cópia</small>
+            <b>{fmtBytes(b.freeBytes)}</b>
+            {usedPct != null && (
+              <i className={`sy-bar ${usedPct > 85 ? 'warn' : ''}`}>
+                <i style={{ width: `${usedPct}%` }} />
+              </i>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -255,6 +381,7 @@ export default function SystemsPage() {
       />
       {error && <Banner>{error}</Banner>}
       <ServerCard />
+      <BackupCard />
       {list && !list.length && (
         <div className="sy-card sy-empty-card">
           <p>Cadastre os sistemas que você quer acompanhar (endereço e, se rodar no servidor, o nome do serviço).</p>
