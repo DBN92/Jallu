@@ -73,7 +73,25 @@ export interface CarFuelStats {
   /** até quanto o etanol compensa, pelo seu consumo (ou pela regra dos 70%) */
   ethanolMax: number | null;
   ethanolRatio: number;
+  gasKmL?: number | null;
+  ethKmL?: number | null;
+  gasTanks?: number;
+  ethTanks?: number;
+  /** litros de um tanque cheio típico */
+  tankL?: number | null;
+  lastGasPrice?: number | null;
+  lastEthPrice?: number | null;
 }
+export interface CarParked {
+  lat: number;
+  lon: number;
+  acc: number | null;
+  at: string;
+  via: 'atalho' | 'app';
+  distM: number | null;
+  home: boolean;
+}
+export type BackSeatMode = 'auto' | 'on' | 'off';
 export interface CarStatus {
   car: CarInfo | null;
   kmPerMonth: number;
@@ -81,6 +99,8 @@ export interface CarStatus {
   services: CarRecord[];
   review: boolean;
   fuel?: CarFuelStats;
+  parked?: CarParked | null;
+  backSeat?: { mode: BackSeatMode; active: boolean };
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 

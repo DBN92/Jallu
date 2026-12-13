@@ -12,6 +12,7 @@ import type { FilesService } from '../files/files.service';
 import type { SystemsService } from '../systems/systems.service';
 import type { FacesService } from '../faces/faces.service';
 import type { CarService } from '../car/car.service';
+import { compareFuel } from '../car/car.fuel';
 import type { LuizaService } from '../luiza/luiza.service';
 import type { BackupWatch } from '../server/backup-watch';
 
@@ -187,6 +188,18 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         cost: { type: 'number', description: 'Valor em reais, se disse' },
         place: { type: 'string', description: 'Onde fez (oficina), se disse' },
       },
+    },
+  },
+  {
+    name: 'car_fuel_compare',
+    description: 'Etanol ou gasolina: com os preços do litro na bomba, diz qual compensa no carro do usuário (pelo consumo real dele) e quanto economiza. Use para “etanol a 4,19 e gasolina a 6,29, qual compensa?”. Não registra nada.',
+    parameters: {
+      type: 'object',
+      properties: {
+        gasolina: { type: 'number', description: 'Preço do litro da gasolina em reais (se não disse, use o último pago)' },
+        etanol: { type: 'number', description: 'Preço do litro do etanol em reais' },
+      },
+      required: ['etanol'],
     },
   },
   {
@@ -566,6 +579,7 @@ export class ToolExecutor {
                   ultimos_abastecimentos: st.fuel.fills.slice(0, 4).map((f) => ({ data: f.date, litros: f.liters, combustivel: f.fuel, total: brl(f.total), preco_litro: brl(f.price), km: f.km, km_l: f.kmL, posto: f.place })),
                 }
               : 'nenhum abastecimento registrado',
+            estacionado: st.parked ? { onde: st.parked.home ? 'em casa' : st.parked.distM != null ? `a ${(st.parked.distM / 1000).toFixed(1)} km de casa` : 'local guardado (casa não cadastrada)', quando: st.parked.at } : 'sem local guardado',
             ultimos_servicos: st.services.slice(0, 5).map((r) => ({ data: r.date, o_que: r.names.join(', '), km: r.km, valor: r.cost != null ? brl(r.cost) : null, onde: r.place })),
           },
         };
@@ -589,6 +603,29 @@ export class ToolExecutor {
         return {
           output: { ok: true, registrado: r.record.names, data: date, km: kmArg, valor: cost, proximas: next, aviso: kmArg == null ? 'Sem o km, a próxima por km não foi recalculada: pergunte o km do painel se fizer sentido.' : undefined },
           action: { tool: 'car_log', ok: true, summary: `Carro: ${r.record.names.join(', ')}${cost != null ? ` · R$ ${cost.toLocaleString('pt-BR')}` : ''}` },
+        };
+      }
+      case 'car_fuel_compare': {
+        if (!this.car) return { output: { ok: false, erro: 'Carro indisponível.' } };
+        const st = this.car.status();
+        const price = (v: unknown) => (typeof v === 'number' && v >= 1 && v <= 20 ? v : null);
+        const gas = price(args.gasolina) ?? st.fuel.lastGasPrice;
+        const eth = price(args.etanol);
+        if (!eth) return { output: { ok: false, erro: 'Diga o preço do litro do etanol.' } };
+        if (!gas) return { output: { ok: false, erro: 'Diga o preço do litro da gasolina.' } };
+        const c = compareFuel(st.fuel, gas, eth);
+        const brl = (n: number) => `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        return {
+          output: {
+            ok: true,
+            compensa: c.winner === 'empate' ? 'tanto faz (diferença menor que 2%)' : c.winner,
+            gasolina: brl(gas),
+            etanol: brl(eth),
+            etanol_compensa_ate: brl(c.ethanolMax),
+            custo_por_km: c.gasPerKm != null ? { gasolina: brl(c.gasPerKm), etanol: brl(c.ethPerKm!) } : null,
+            economia_num_tanque: c.saving != null ? brl(c.saving) : null,
+            base: c.real ? `consumo real do carro: gasolina ${st.fuel.gasKmL} km/l, etanol ${st.fuel.ethKmL} km/l` : 'regra dos 70% (ainda sem tanques cheios dos dois combustíveis anotados)',
+          },
         };
       }
       case 'car_fuel': {

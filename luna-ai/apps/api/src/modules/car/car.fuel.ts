@@ -29,6 +29,49 @@ export interface CarFuelStats {
   costPerKm: number | null;
   ethanolMax: number | null;
   ethanolRatio: number;
+  /** consumo médio de cada combustível (últimos 5 tanques de cada) e quantos tanques entraram na conta */
+  gasKmL: number | null;
+  ethKmL: number | null;
+  gasTanks: number;
+  ethTanks: number;
+  /** litros de um tanque cheio típico (média dos últimos abastecimentos completos) */
+  tankL: number | null;
+  lastGasPrice: number | null;
+  lastEthPrice: number | null;
+}
+
+export interface FuelCompare {
+  winner: 'etanol' | 'gasolina' | 'empate';
+  /** true = pelo consumo real dos dois combustíveis; false = regra dos 70% (ou estimado) */
+  real: boolean;
+  ratio: number;
+  ethanolMax: number;
+  gasPerKm: number | null;
+  ethPerKm: number | null;
+  /** quanto economiza num tanque do combustível vencedor (R$) */
+  saving: number | null;
+  tankL: number | null;
+}
+
+/**
+ * Etanol ou gasolina com os preços da bomba. O etanol rende `ratio` da gasolina (consumo real do carro
+ * quando há tanques dos dois; senão 70%). Diferença menor que 2% é empate.
+ */
+export function compareFuel(st: Pick<CarFuelStats, 'gasKmL' | 'ethKmL' | 'ethanolRatio' | 'tankL'>, gas: number, eth: number): FuelCompare {
+  const ratio = st.ethanolRatio;
+  const real = st.gasKmL != null && st.ethKmL != null;
+  const gK = st.gasKmL;
+  const gasPerKm = gK ? gas / gK : null;
+  const ethPerKm = gK ? eth / (gK * ratio) : null;
+  const ethEq = eth / ratio; // preço do etanol “em litros de gasolina”
+  const diff = (ethEq - gas) / gas;
+  const winner = Math.abs(diff) < 0.02 ? 'empate' : diff < 0 ? 'etanol' : 'gasolina';
+  let saving: number | null = null;
+  if (winner !== 'empate' && gasPerKm != null && ethPerKm != null && st.tankL) {
+    const km = st.tankL * (winner === 'etanol' ? gK! * ratio : gK!);
+    saving = Math.round(km * Math.abs(gasPerKm - ethPerKm));
+  }
+  return { winner, real, ratio, ethanolMax: r2(gas * ratio), gasPerKm: gasPerKm != null ? r2(gasPerKm) : null, ethPerKm: ethPerKm != null ? r2(ethPerKm) : null, saving, tankL: st.tankL };
 }
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -89,6 +132,8 @@ export function fuelStats(fills: CarFuelRecord[], today: string): CarFuelStats {
   const ratio = gasKmL && ethKmL ? Math.min(0.85, Math.max(0.6, ethKmL / gasKmL)) : 0.7;
   const desc = [...fills].sort((a, b) => b.date.localeCompare(a.date) || (b.km ?? 0) - (a.km ?? 0));
   const lastGas = desc.find((f) => f.fuel === 'gasolina');
+  const lastEth = desc.find((f) => f.fuel === 'etanol');
+  const fullL = desc.filter((f) => f.full).slice(0, 5);
   const month = today.slice(0, 7);
   return {
     fills: desc.slice(0, 60).map((f) => ({ ...f, kmL: byId.has(f.id) ? r1(byId.get(f.id)!.kmL) : null })),
@@ -98,6 +143,13 @@ export function fuelStats(fills: CarFuelRecord[], today: string): CarFuelStats {
     costPerKm: recent.length ? r2(sum('cost') / sum('dist')) : null,
     ethanolMax: lastGas ? r2(lastGas.price * ratio) : null,
     ethanolRatio: r2(ratio),
+    gasKmL: gasKmL ? r1(gasKmL) : null,
+    ethKmL: ethKmL ? r1(ethKmL) : null,
+    gasTanks: Math.min(5, ts.filter((t) => t.fuel === 'gasolina').length),
+    ethTanks: Math.min(5, ts.filter((t) => t.fuel === 'etanol').length),
+    tankL: fullL.length ? Math.round(fullL.reduce((a, f) => a + f.liters, 0) / fullL.length) : null,
+    lastGasPrice: lastGas?.price ?? null,
+    lastEthPrice: lastEth?.price ?? null,
   };
 }
 

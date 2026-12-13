@@ -67,6 +67,33 @@ interface Store {
   lastRun: string | null;
   /** Pré-cadastro automático: a tela pede para conferir os dados até o usuário salvar */
   review?: boolean;
+  /** Onde o carro ficou (só o último local) */
+  parked?: CarParked | null;
+  /** Aviso “Conferiu o banco de trás?” ao desconectar do carro. auto = só depois que a Luiza nascer */
+  backSeat?: BackSeatMode;
+}
+
+export type BackSeatMode = 'auto' | 'on' | 'off';
+export interface CarParked {
+  lat: number;
+  lon: number;
+  /** precisão do GPS em metros, se veio */
+  acc: number | null;
+  at: string;
+  via: 'atalho' | 'app';
+  /** distância até a casa (m), se a casa está cadastrada em Ajustes › Localização */
+  distM: number | null;
+  home: boolean;
+}
+
+/** Distância em metros entre dois pontos (fórmula de haversine) */
+export function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+  const R = 6_371_000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
 }
 
 export interface CarItemStatus extends CarItem {
@@ -89,6 +116,8 @@ export interface CarStatus {
   items: CarItemStatus[];
   services: CarServiceRecord[];
   fuel: CarFuelStats;
+  parked: CarParked | null;
+  backSeat: { mode: BackSeatMode; active: boolean };
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 
@@ -177,6 +206,10 @@ export class CarService {
   };
   /** Algo mudou (atualiza as telas abertas) */
   changed: () => void = () => {};
+  /** A Luiza já nasceu? (ligado no app.ts) — o aviso do banco de trás liga sozinho a partir daí */
+  babyBorn: () => boolean = () => false;
+  /** Aviso só para uma pessoa (ligado no app.ts ao push, preferindo o app do Carro) */
+  notifyUser: (userId: string, title: string, body: string, tag: string) => void = () => {};
 
   constructor(
     dataDir: string,
@@ -262,6 +295,8 @@ export class CarService {
       items,
       services: [...this.s.services].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 60),
       fuel: fuelStats(this.s.fuel, today),
+      parked: this.s.parked ?? null,
+      backSeat: this.backSeat(),
       stats: {
         year,
         yearCost: Math.round(yearCost * 100) / 100,
@@ -270,6 +305,33 @@ export class CarService {
         byKind: [...kinds].map(([name, cost]) => ({ name, cost })).sort((a, b) => b.cost - a.cost).slice(0, 4),
       },
     };
+  }
+
+  private backSeat() {
+    const mode = this.s.backSeat ?? 'auto';
+    return { mode, active: mode === 'on' || (mode === 'auto' && this.babyBorn()) };
+  }
+  setBackSeat(mode: BackSeatMode) {
+    this.s.backSeat = mode;
+    this.save();
+    return this.status();
+  }
+
+  /**
+   * Carro estacionado: guarda só o último local. Com a casa cadastrada, calcula a distância e se está em
+   * casa (até 150 m, ou a precisão do GPS se for pior). Pelo Atalho (o iPhone desconectou do carro),
+   * manda o lembrete do banco de trás quando ligado — só para quem estava no carro.
+   */
+  park(b: { lat: number; lon: number; acc: number | null; via: 'atalho' | 'app'; userId: string }, home: { lat: number; lon: number } | null) {
+    if (!this.s.car) throw badRequest('Cadastre o carro primeiro.');
+    if (!Number.isFinite(b.lat) || !Number.isFinite(b.lon) || Math.abs(b.lat) > 90 || Math.abs(b.lon) > 180 || (b.lat === 0 && b.lon === 0)) throw badRequest('Localização inválida.');
+    const distM = home ? distanceM(home, b) : null;
+    const lim = Math.max(150, Math.min(b.acc ?? 0, 500));
+    const p: CarParked = { lat: Math.round(b.lat * 1e6) / 1e6, lon: Math.round(b.lon * 1e6) / 1e6, acc: b.acc != null ? Math.round(b.acc) : null, at: this.now().toISOString(), via: b.via, distM, home: distM != null && distM <= lim };
+    this.s.parked = p;
+    this.save();
+    if (b.via === 'atalho' && this.backSeat().active) this.notifyUser(b.userId, 'Conferiu o banco de trás?', 'Você acabou de sair do carro. Olhe a cadeirinha antes de trancar.', 'car-backseat');
+    return this.status();
   }
 
   /** Para a tela inicial: o item mais urgente que deve aparecer lá (ou null) */

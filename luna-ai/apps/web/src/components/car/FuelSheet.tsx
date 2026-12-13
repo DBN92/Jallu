@@ -177,7 +177,7 @@ export function FuelSheet({ st, onClose }: { st: CarStatus; onClose: () => void 
 }
 
 /* ---------------- Cartão de consumo ---------------- */
-export function FuelCard({ st, onAdd, onOpen, limit = 3 }: { st: CarStatus; onAdd: () => void; onOpen: (f: CarFuel) => void; limit?: number }) {
+export function FuelCard({ st, onAdd, onOpen, onCompare, limit = 3 }: { st: CarStatus; onAdd: () => void; onOpen: (f: CarFuel) => void; onCompare?: () => void; limit?: number }) {
   const f = st.fuel;
   const tanks = (f?.fills ?? []).filter((x) => x.kmL !== null).slice(0, 10).reverse();
   const max = Math.max(1, ...tanks.map((t) => t.kmL!));
@@ -225,12 +225,13 @@ export function FuelCard({ st, onAdd, onOpen, limit = 3 }: { st: CarStatus; onAd
             </span>
           </div>
           {f.ethanolMax !== null && (
-            <p className="cr-tip">
-              <Fuel size={15} />
+            <button className="cr-tipbtn" onClick={onCompare}>
+              <Fuel size={16} />
               <span>
-                Etanol compensa até <b>{brl(Math.round(f.ethanolMax * 100) / 100)}</b> o litro ({Math.round(f.ethanolRatio * 100)}% da gasolina)
+                Etanol compensa até <b>{brl(Math.round(f.ethanolMax * 100) / 100)}</b> {f.gasKmL != null && f.ethKmL != null ? 'no seu carro' : 'o litro'} ({Math.round(f.ethanolRatio * 100)}% da gasolina)
               </span>
-            </p>
+              <em>Comparar ›</em>
+            </button>
           )}
           {f.fills.slice(0, limit).map((x) => (
             <button key={x.id} className="cr-hist" onClick={() => onOpen(x)}>

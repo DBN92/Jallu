@@ -1066,6 +1066,34 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .cr-tip { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 4px; font-size: 12.5px; color: rgba(203, 213, 225, 0.9); line-height: 1.4; }
 .cr-tip svg { flex: none; color: #a5f3fc; margin-top: 1px; }
 .cr-tip b { color: #e0f2fe; }
+.cr-tipbtn { display: flex; align-items: center; gap: 10px; width: 100%; margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(125, 211, 252, 0.18); text-align: left; font-size: 12.5px; color: rgba(203, 213, 225, 0.9); line-height: 1.35; }
+.cr-tipbtn:active { background: rgba(125, 211, 252, 0.08); }
+.cr-tipbtn svg { flex: none; color: #a5f3fc; }
+.cr-tipbtn b { color: #e0f2fe; }
+.cr-tipbtn > span { flex: 1; min-width: 0; }
+.cr-tipbtn em { font-style: normal; color: #a5f3fc; font-weight: 600; white-space: nowrap; }
+.cr-verdict { margin-top: 14px; padding: 14px; border-radius: 16px; border: 1px solid rgba(125, 211, 252, 0.3); background: rgba(125, 211, 252, 0.06); }
+.cr-verdict small { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.13em; text-transform: uppercase; color: rgba(224, 242, 254, 0.55); }
+.cr-verdict > b { display: block; font-size: 26px; font-weight: 300; letter-spacing: -0.02em; color: #e0f2fe; margin: 4px 0 2px; }
+.cr-verdict p { font-size: 13px; color: rgba(203, 213, 225, 0.9); }
+.cr-verdict p strong { color: #a7f3d0; font-weight: 600; }
+.cr-vs { display: grid; gap: 8px; margin-top: 12px; }
+.cr-vs > div { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; align-items: center; font-size: 12.5px; color: #cbd5e1; }
+.cr-vs i { height: 6px; border-radius: 4px; background: rgba(125, 211, 252, 0.12); overflow: hidden; display: block; }
+.cr-vs i i { height: 100%; background: #a5f3fc; }
+.cr-vs .lose i i { background: rgba(148, 163, 184, 0.6); }
+.cr-vs b { font-size: 13px; font-weight: 600; color: #e0f2fe; }
+.cr-park { display: flex; align-items: center; gap: 12px; }
+.cr-park .cr-ic2 { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; border: 1px solid rgba(125, 211, 252, 0.22); color: #a5f3fc; flex: none; }
+.cr-park b { display: block; font-size: 22px; font-weight: 300; letter-spacing: -0.02em; color: #e0f2fe; line-height: 1.15; }
+.cr-park span { font-size: 12px; color: rgba(148, 163, 184, 0.95); }
+.cr-park2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.cr-steps { margin: 6px 0 0 18px; display: grid; gap: 8px; font-size: 13px; color: #cbd5e1; line-height: 1.45; list-style: decimal; }
+.cr-steps b { color: #e0f2fe; }
+.cr-steps code, .cr-note code { font-size: 12px; background: rgba(125, 211, 252, 0.08); border-radius: 5px; padding: 0 4px; color: #e0f2fe; }
+.cr-key { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px dashed rgba(125, 211, 252, 0.35); font-size: 12px; color: #e0f2fe; font-family: ui-monospace, monospace; text-align: left; }
+.cr-key span { min-width: 0; overflow-wrap: anywhere; }
+.cr-key svg { flex: none; color: #a5f3fc; }
 /* Carro com o fundo animado e o vidro da tela inicial (Ajustes › Tema) */
 .live-bg.fix { position: fixed; }
 .cr-app > .cr-app-body, .cr-app > .cr-bar-app { position: relative; z-index: 1; }

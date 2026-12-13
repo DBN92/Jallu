@@ -111,6 +111,33 @@ export async function carRoutes(app: FastifyInstance) {
     return reply.header('content-type', 'image/jpeg').header('cache-control', 'private, max-age=86400').send(buf);
   });
 
+  // Onde estacionei: pelo app (GPS do celular, com login) ou pelo Atalho do iPhone (chave da Siri)
+  const coord = z.union([z.number(), z.string().transform((v) => Number(v.trim().replace(',', '.')))]).pipe(z.number().finite());
+  const parkBody = z.object({ lat: coord, lon: coord, acc: z.union([z.number(), z.string().transform((v) => Number(v.replace(',', '.')))]).pipe(z.number().min(0).max(100_000)).nullable().optional() });
+  const homeOf = async (userId: string) => {
+    const h = (await app.services.settings.get(userId)).homeLocation;
+    return h ? { lat: h.latitude, lon: h.longitude } : null;
+  };
+  app.post('/api/car/parked', { preHandler: requireAuth }, async (req) => {
+    const b = parkBody.parse(req.body);
+    return car.park({ lat: b.lat, lon: b.lon, acc: b.acc ?? null, via: 'app', userId: req.user!.id }, await homeOf(req.user!.id));
+  });
+  app.put('/api/car/backseat', { preHandler: requireAuth }, async (req) => car.setBackSeat(z.object({ mode: z.enum(['auto', 'on', 'off']) }).parse(req.body).mode));
+  // Chamado pelo app Atalhos quando o iPhone desconecta do carro. Responde texto (o Atalho não precisa ler).
+  app.post('/api/car/parked/atalho', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    try {
+      const user = await app.services.siri.resolve(req.headers.authorization);
+      const b = parkBody.parse(req.body ?? {});
+      const st = car.park({ lat: b.lat, lon: b.lon, acc: b.acc ?? null, via: 'atalho', userId: user.id }, await homeOf(user.id));
+      const p = st.parked!;
+      return reply.type('text/plain; charset=utf-8').send(p.home ? 'Carro em casa.' : p.distM != null ? `Carro guardado a ${(p.distM / 1000).toFixed(1).replace('.', ',')} km de casa.` : 'Local do carro guardado.');
+    } catch (err) {
+      const status = err instanceof AppError ? err.statusCode : err instanceof z.ZodError ? 400 : 500;
+      if (status === 500) req.log.error({ err }, 'car parked atalho');
+      return reply.code(status).type('text/plain; charset=utf-8').send(err instanceof AppError ? err.message : status === 400 ? 'Localização inválida.' : 'Erro ao guardar o local do carro.');
+    }
+  });
+
   // Abastecimentos
   app.post('/api/car/fuel', { preHandler: requireAuth }, async (req) => {
     const r = car.addFuel(fuelBody.parse(req.body));

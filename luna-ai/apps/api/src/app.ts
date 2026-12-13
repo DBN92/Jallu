@@ -231,6 +231,8 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   const car = new CarService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test');
   car.notify = (title, body, tag) => void push.broadcastPreferring('Carro', { title, body, url: '/carro/app', tag, icon: '/carro/icon-192.png' }).catch(() => undefined);
   car.changed = () => hub.broadcast({ type: 'car_update' });
+  car.notifyUser = (userId, title, body, tag) => void push.broadcast({ title, body, url: '/carro/app', tag, icon: '/carro/icon-192.png' }, { app: 'Carro', userId }).catch(() => undefined);
+  car.babyBorn = () => luiza.status().phase === 'bebe';
   car.readPump = (jpeg) => readPump(jpeg, { baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_VISION_MODEL, fetch: deps.fetch?.openai });
   tools.setCar(car);
   // Luiza: avisos vão para o app “Luiza” dos iPhones da mamãe e do papai (se instalado), senão para todos
