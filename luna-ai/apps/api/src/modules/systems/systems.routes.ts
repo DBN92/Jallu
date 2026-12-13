@@ -27,6 +27,8 @@ const body = z.object({
 export async function systemsRoutes(app: FastifyInstance) {
   const { systems } = app.services;
   app.get('/api/systems', { preHandler: requireAuth }, async () => systems.status());
+  // Cópia de segurança diária (null: ainda não configurada com scripts/backup-setup.sh)
+  app.get('/api/backup', { preHandler: requireAuth }, async () => ({ backup: app.services.backup.status() }));
   app.put('/api/systems', { preHandler: requireAdmin }, async (req) => {
     const b = body.parse(req.body);
     if (!b.url && !b.unit) throw Object.assign(new Error('Informe o endereço ou o nome do serviço.'), { statusCode: 400 });

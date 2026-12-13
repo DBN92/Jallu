@@ -29,6 +29,7 @@ import { NewsService } from './modules/news/news.service';
 import { newsRoutes } from './modules/news/news.routes';
 import { SystemsService, type ShowFn } from './modules/systems/systems.service';
 import { systemsRoutes } from './modules/systems/systems.routes';
+import { BackupWatch } from './modules/server/backup-watch';
 import { ServerInfoService } from './modules/server/server-info.service';
 import { FilesService } from './modules/files/files.service';
 import { filesRoutes } from './modules/files/files.routes';
@@ -185,9 +186,11 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   const news = new NewsService(dataDir, deps.fetch?.news);
   const systems = new SystemsService(dataDir, deps.fetch?.systems, deps.systemctlShow);
   const serverInfo = new ServerInfoService();
+  // Cópia de segurança diária (timer luna-backup): avisa só no app da Luna se falhar
+  const backup = new BackupWatch(dataDir);
   const files = new FilesService(dataDir, () => directCameras.ffmpegPath());
   const faces = new FacesService(dataDir, files, deps.faces?.ffmpeg ?? (() => directCameras.ffmpegPath()), env.TZ, deps.faces ?? {});
-  tools.setServerTools({ info: serverInfo, files, systems, faces });
+  tools.setServerTools({ info: serverInfo, files, systems, faces, backup });
   const webCameras = new WebCamerasService(dataDir);
   // Silencia a TV escolhida enquanto a Luna escuta (o microfone misturava a TV com o pedido)
   const tvDuck = new TvDuckService(ha, dataDir);
@@ -223,6 +226,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   cameras.notify = (title, body) => void push.broadcast({ title, body, url: '/cameras', tag: 'camera-alerta' }).catch(() => undefined);
   // Sistema fora do ar: só pelo app da Luna (nunca pelo Carro ou pela Luiza)
   systems.notify = (title, body, tag) => void push.broadcast({ title, body, url: '/sistemas', tag }, { app: 'Luna', strict: true }).catch(() => undefined);
+  backup.notify = systems.notify;
   // Carro: avisos de manutenção vão para o app “Carro” do celular (se instalado), senão para todos
   const car = new CarService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test');
   car.notify = (title, body, tag) => void push.broadcastPreferring('Carro', { title, body, url: '/carro/app', tag, icon: '/carro/icon-192.png' }).catch(() => undefined);
@@ -382,7 +386,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, systems, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, tuyaLocal, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, backup, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, tuyaLocal, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;
@@ -542,6 +546,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       app.services.watches.start();
       app.services.litter.start();
       app.services.systems.start();
+      app.services.backup.start();
       app.services.car.start();
       app.services.luiza.start();
       app.services.files.start();
@@ -577,6 +582,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     app.services.siri.stopPrewarm();
     await app.services.directCameras.close();
     app.services.systems.stop();
+    app.services.backup.stop();
     app.services.car.stop();
     app.services.luiza.stop();
     app.services.files.stop();

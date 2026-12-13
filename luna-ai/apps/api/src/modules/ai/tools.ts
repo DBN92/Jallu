@@ -13,6 +13,7 @@ import type { SystemsService } from '../systems/systems.service';
 import type { FacesService } from '../faces/faces.service';
 import type { CarService } from '../car/car.service';
 import type { LuizaService } from '../luiza/luiza.service';
+import type { BackupWatch } from '../server/backup-watch';
 
 export interface ToolContext {
   userId: string;
@@ -34,6 +35,7 @@ export interface ServerTools {
   files: FilesService;
   systems: SystemsService;
   faces?: FacesService;
+  backup?: BackupWatch;
 }
 
 const CATEGORY_ENUM = ['lighting', 'switches', 'outlets', 'sensors', 'climate', 'vacuum', 'other'];
@@ -126,7 +128,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'get_server_status',
-    description: 'Saúde do servidor da casa (ZimaOS): processador, memória, temperatura, espaço livre nos discos e há quanto tempo está ligado. Só leitura.',
+    description: 'Saúde do servidor da casa (ZimaOS): processador, memória, temperatura, espaço livre nos discos, há quanto tempo está ligado e se a cópia de segurança diária está em dia. Só leitura.',
     parameters: { type: 'object', properties: {} },
   },
   {
@@ -436,6 +438,11 @@ export class ToolExecutor {
             memoria: { total_gb: gb(st.memory.totalBytes), livre_gb: gb(st.memory.availableBytes), uso_pct: st.memory.usedPct },
             temperatura_c: st.temperatureC,
             discos: st.disks.map((d) => ({ ponto: d.mount, total_gb: gb(d.totalBytes), livre_gb: gb(d.freeBytes), uso_pct: d.usedPct })),
+            copia_de_seguranca: (() => {
+              const b = this.server.backup?.status();
+              if (!b) return 'não configurada (sudo bash scripts/backup-setup.sh)';
+              return { em_dia: b.ok && !b.stale, ultima_copia_boa: b.lastOk, erro: b.ok ? undefined : b.error, onde: b.dest, dias_guardados: b.kept, livre_no_hd_gb: b.freeBytes != null ? gb(b.freeBytes) : undefined };
+            })(),
           },
         };
       }

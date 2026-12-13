@@ -31,6 +31,8 @@ node apps/api/scripts/migrate.mjs
 # Vigia do túnel da Cloudflare (religa depois de falta de energia); precisa de root
 if [ "$(id -u)" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
   bash scripts/tunnel-watch-setup.sh || warn "Vigia do túnel não instalado (rode: sudo bash scripts/tunnel-watch-setup.sh)"
+  # Cópia diária para outro HD (só se já foi configurada com scripts/backup-setup.sh)
+  bash scripts/backup-setup.sh --refresh || warn "Timer da cópia de segurança não atualizado"
 fi
 if has_systemd_unit; then as_root systemctl restart "$LUNA_SERVICE"
 elif has_user_unit; then systemctl --user restart "$LUNA_SERVICE"
