@@ -429,7 +429,7 @@ export function PainelHome(p: ModernHomeProps) {
         <p className="pn-label">
           Luzes e aparelhos <span className="pn-hint">· segure uma luz para pôr no botão giratório</span>
         </p>
-        <div className="pn-grid" style={{ gridTemplateRows: `repeat(${tileRows}, minmax(84px, ${shownCams.length ? 150 : 400}px))` }}>
+        <div className="pn-grid" style={{ gridTemplateRows: `repeat(${tileRows}, minmax(76px, ${shownCams.length ? 110 : 130}px))` }}>
           {tiles.map((d) => {
             const xm = xmasKind(d.name);
             return (

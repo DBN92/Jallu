@@ -742,7 +742,7 @@ html.calm-motion .pn-cs-bar { display: none; }
 .pn-recado-alert:empty, .pn-phone-only { display: none; }
 .pn-recado-alert { margin-bottom: 14px; }
 /* Interruptores */
-.pn-grid { flex: none; min-height: 0; margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, minmax(84px, 1fr)); grid-auto-rows: minmax(84px, 1fr); gap: 14px; overflow-y: auto; }
+.pn-grid { flex: 0 1 auto; min-height: 0; margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, minmax(84px, 1fr)); grid-auto-rows: minmax(84px, 1fr); gap: 14px; overflow-y: auto; }
 .pn-key { position: relative; text-align: left; padding: 13px 14px; border-radius: 16px; border: 1px solid rgba(125, 211, 252, 0.12); color: #8a98ad; display: flex; flex-direction: column; gap: 3px; min-width: 0;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: color 0.35s, border-color 0.35s, box-shadow 0.35s, transform 0.12s; }
 .pn-key b { font-size: 14px; font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -866,7 +866,7 @@ html.calm-motion .dv-art *, html.calm-motion .dv-art { animation: none !importan
 .pn-rows .pn-row:last-child { border-bottom: 0; }
 .pn-recados:empty { display: none; }
 .pn-recados { margin-top: 8px; }
-.pn-cams { flex: 1; min-height: 0; margin-top: 14px; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 10px; }
+.pn-cams { flex: 1 0 auto; min-height: 200px; margin-top: 14px; /* câmeras sempre visíveis no tablet: os botões encolhem */ display: grid; grid-auto-rows: minmax(0, 1fr); gap: 10px; }
 .pn-cam { position: relative; min-height: 0; border-radius: 12px; overflow: hidden; background: #0d1424; }
 .pn-cam .pn-cam-img, .pn-cam img, .pn-cam video { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover; border-radius: 0 !important; }
 .pn-cam .pn-cam-img p { display: none; } /* câmera só no site do fabricante: só o ícone */
@@ -893,7 +893,7 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
   .pn-home { grid-template-columns: 1fr; grid-auto-rows: min-content; overflow-y: auto; gap: 18px; padding-left: max(env(safe-area-inset-left), 18px); padding-right: max(env(safe-area-inset-right), 18px); padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
   .pn-screen { order: -2; border-left: 0; padding-left: 0; }
   .pn-mid { order: -1; }
-  .pn-cams { flex: none; grid-template-columns: 1fr 1fr !important; grid-auto-rows: 130px; }
+  .pn-cams { flex: none; min-height: 0; grid-template-columns: 1fr 1fr !important; grid-auto-rows: 130px; }
   .pn-news { flex: none; height: 300px; }
   .pn-grid { grid-template-rows: none !important; }
   .pn-dial { width: 190px; touch-action: pan-y; } /* aqui a tela rola: arrastar na vertical rola, não gira */
