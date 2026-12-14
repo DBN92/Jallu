@@ -1,3 +1,4 @@
+import type { DeviceDto } from '@luna/shared';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,7 @@ import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import { VacuumPhotos } from './modules/devices/vacuum-photos';
+import { VacuumWater } from './modules/devices/vacuum-water';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
@@ -205,12 +207,18 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   });
   cameras.setWeb(webCameras);
   void vacuumPhotos.init();
+  // Lembrete da água do robô: conta as limpezas e avisa a cada N
+  const vacuumWater = new VacuumWater(dataDir, env.TZ);
+  devices.setWaterProvider((id) => (id.startsWith('vacuum.') ? vacuumWater.info(id) : null));
+  vacuumWater.changed = (id) => devices.touch(id);
+  void vacuumWater.init();
   const watches = new WatchesService(db, () => (deps.watchFfmpeg !== undefined ? deps.watchFfmpeg : directCameras.ffmpegPath()), frame, devices, (e) => hub.broadcast(e), dataDir, env.TZ);
   chat.setCameras(cameras);
   chat.setWatches(watches);
   chat.setReplyListener((userId, r) => hub.toUser(userId, { type: 'assistant_reply', ...r }));
   // Recados em vídeo (gravados na tela; a voz avisa e abre)
   const push = new PushService(db, dataDir, deps.pushSender, env.LUNA_PUBLIC_URL, (m) => console.warn(m));
+  vacuumWater.notify = (title, body, id) => void push.broadcast({ title, body, url: `/aspirador/${id}`, tag: `aspirador-agua-${id}` }, { app: 'Luna' }).catch(() => undefined);
   const recados = new RecadosService(dataDir, () => hub.broadcast({ type: 'recados_update' }));
   // Recado novo: aviso no celular de todos da casa (menos no aparelho que gravou)
   recados.onAdded = (r, exceptEndpoint) =>
@@ -235,6 +243,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   car.babyBorn = () => luiza.status().phase === 'bebe';
   car.readPump = (jpeg) => readPump(jpeg, { baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_VISION_MODEL, fetch: deps.fetch?.openai });
   tools.setCar(car);
+  tools.setVacuumWater(vacuumWater);
   // Luiza: avisos vão para o app “Luiza” dos iPhones da mamãe e do papai (se instalado), senão para todos
   const luiza = new LuizaService(dataDir, env.TZ, undefined, env.NODE_ENV !== 'test' ? { due: '2027-01-27' } : null);
   luiza.notify = (title, body, tag, userId) =>
@@ -364,6 +373,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
   });
   devices.setRegistryProvider(() => (haWs.connected ? haWs.registry() : Promise.resolve(new Map())));
   devices.on('state', (device) => hub.broadcast({ type: 'device_state', device }));
+  devices.on('state', (device: DeviceDto) => void vacuumWater.observe(device).catch(() => undefined));
   devices.on('reload', () => hub.broadcast({ type: 'devices_reload' }));
   haWs.on('state_changed', (evt) => {
     devices.handleStateChanged(evt);
@@ -388,7 +398,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, systems, backup, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, tuyaLocal, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, backup, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, vacuumWater, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, tuyaLocal, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;
@@ -550,6 +560,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       app.services.systems.start();
       app.services.backup.start();
       app.services.car.start();
+      app.services.vacuumWater.start((id) => app.services.devices.nameOf(id));
       app.services.luiza.start();
       app.services.files.start();
       app.services.faces.start();

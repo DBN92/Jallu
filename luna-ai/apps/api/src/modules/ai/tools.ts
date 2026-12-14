@@ -14,6 +14,7 @@ import type { FacesService } from '../faces/faces.service';
 import type { CarService } from '../car/car.service';
 import { compareFuel } from '../car/car.fuel';
 import type { LuizaService } from '../luiza/luiza.service';
+import type { VacuumWater } from '../devices/vacuum-water';
 import type { BackupWatch } from '../server/backup-watch';
 
 export interface ToolContext {
@@ -93,6 +94,19 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         fan_speed: { type: 'string', description: 'Só para set_fan_speed: uma das potências listadas pelo robô' },
       },
       required: ['command'],
+    },
+  },
+  {
+    name: 'vacuum_water',
+    description:
+      'Água do aspirador robô (reservatórios de água suja e limpa): status = quantas limpezas faltam para trocar; done = o usuário disse que já esvaziou a água suja e encheu a limpa (zera a contagem). Use para “já troquei a água do robô” e “quando troco a água do aspirador?”.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['status', 'done'] },
+        device: { type: 'string', description: 'Nome do aspirador (vazio se a casa só tem um)' },
+      },
+      required: ['action'],
     },
   },
   {
@@ -309,6 +323,10 @@ export class ToolExecutor {
   setCar(c: CarService) {
     this.car = c;
   }
+  private water: VacuumWater | null = null;
+  setVacuumWater(w: VacuumWater) {
+    this.water = w;
+  }
   private luiza: LuizaService | null = null;
   setLuiza(l: LuizaService) {
     this.luiza = l;
@@ -392,6 +410,27 @@ export class ToolExecutor {
           output: { ok: true, dispositivo: deviceSummary(after) },
           action: { tool: `vacuum_${command}`, ok: true, summary: `${after.name}: ${after.vacuum?.status ?? after.state}`, entityIds: [after.entityId] },
         };
+      }
+      case 'vacuum_water': {
+        if (!this.water) return { output: { ok: false, erro: 'Lembrete da água indisponível.' } };
+        let target: DeviceDto;
+        if (str(args.device)) {
+          const r = await this.resolve(str(args.device), { domain: 'vacuum' });
+          if (r.status === 'not_found') return { output: { ok: false, erro: `Não encontrei o aspirador "${str(args.device)}".` } };
+          if (r.status === 'ambiguous') return { output: { ok: false, ambiguo: true, opcoes: r.options.map((d) => d.name) } };
+          target = r.device;
+        } else {
+          const all = (await this.devices.list()).filter((d) => d.domain === 'vacuum');
+          if (!all.length) return { output: { ok: false, erro: 'Não há aspirador robô no Home Assistant.' } };
+          if (all.length > 1) return { output: { ok: false, ambiguo: true, mensagem: 'Pergunte qual aspirador.', opcoes: all.map((d) => d.name) } };
+          target = all[0]!;
+        }
+        if (str(args.action) === 'done') {
+          const w = await this.water.reset(target.entityId);
+          return { output: { ok: true, aspirador: target.name, contagem_zerada: true, avisa_a_cada: w.every }, action: { tool: name, ok: true, summary: `${target.name}: água trocada`, entityIds: [target.entityId] } };
+        }
+        const w = this.water.info(target.entityId);
+        return { output: { ok: true, aspirador: target.name, limpezas_desde_a_troca: w.count, avisa_a_cada: w.every, faltam: Math.max(0, w.every - w.count), hora_de_trocar: w.due } };
       }
       case 'control_all_lights': {
         const action = str(args.action) === 'turn_on' ? 'turn_on' : 'turn_off';

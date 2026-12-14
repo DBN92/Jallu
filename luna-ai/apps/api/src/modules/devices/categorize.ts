@@ -1,4 +1,4 @@
-import type { DeviceCategory, DeviceDto, VacuumExtras, VacuumInfo } from '@luna/shared';
+import type { DeviceCategory, DeviceDto, VacuumExtras, VacuumInfo, VacuumWater } from '@luna/shared';
 import type { HaState } from '../../integrations/home-assistant/types';
 
 /** Domínios exibidos no painel. */
@@ -24,7 +24,7 @@ const PHASE_LABEL: Record<VacuumInfo['phase'], string> = {
 };
 
 /** Situação do aspirador a partir do estado do HA (bateria pode vir de um sensor separado). */
-export function vacuumInfo(state: HaState, batterySensor?: number | null, extras: VacuumExtras | null = null, photo: number | null = null): VacuumInfo {
+export function vacuumInfo(state: HaState, batterySensor?: number | null, extras: VacuumExtras | null = null, photo: number | null = null, water: VacuumWater | null = null): VacuumInfo {
   const a = state.attributes;
   const phase = VACUUM_PHASE[state.state] ?? 'unknown';
   const feat = typeof a.supported_features === 'number' ? a.supported_features : 0;
@@ -51,6 +51,7 @@ export function vacuumInfo(state: HaState, batterySensor?: number | null, extras
     error,
     photo,
     extras,
+    water,
   };
 }
 
@@ -86,7 +87,7 @@ export function supportsBrightness(state: HaState): boolean {
 
 export function toDeviceDto(
   state: HaState,
-  meta: { aiAllowed: boolean; aliases: string[]; hidden: boolean; customName?: string | null; battery?: number | null; extras?: VacuumExtras | null; photo?: number | null },
+  meta: { aiAllowed: boolean; aliases: string[]; hidden: boolean; customName?: string | null; battery?: number | null; extras?: VacuumExtras | null; photo?: number | null; water?: VacuumWater | null },
 ): DeviceDto {
   const domain = domainOf(state.entity_id);
   const available = !['unavailable', 'unknown'].includes(state.state);
@@ -117,6 +118,6 @@ export function toDeviceDto(
     aliases: meta.aliases,
     hidden: meta.hidden,
     lastChanged: state.last_changed ?? null,
-    vacuum: domain === 'vacuum' ? vacuumInfo(state, meta.battery, meta.extras ?? null, meta.photo ?? null) : null,
+    vacuum: domain === 'vacuum' ? vacuumInfo(state, meta.battery, meta.extras ?? null, meta.photo ?? null, meta.water ?? null) : null,
   };
 }

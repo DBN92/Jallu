@@ -27,6 +27,7 @@ import { usePresence } from './hooks/usePresence';
 import { useTv } from './stores/tv';
 import { GestureToast, useGestureToast, useGestureWatcher } from './gestures/useGestureWatcher';
 import { VacuumCelebration, useVacuumShow } from './components/VacuumCelebration';
+import { VacuumWaterReminder, useVacuumWaterShow } from './components/VacuumWaterReminder';
 import { LitterCelebration } from './components/LitterCelebration';
 import { reloadLitter } from './stores/litter';
 import { syncPushLabel } from './lib/push';
@@ -78,7 +79,11 @@ const TvApp = lazy(() => import('./tv/TvApp'));
 const TvPanel = lazy(() => import('./tv/TvPanel'));
 
 /** Recarrega os aparelhos e guarda a fase atual dos aspiradores (base para detectar começou/terminou). */
-const loadDevices = () => useDevices.getState().load(true).then(() => useVacuumShow.getState().seed(Object.values(useDevices.getState().devices)));
+const loadDevices = () => useDevices.getState().load(true).then(() => {
+  const list = Object.values(useDevices.getState().devices);
+  useVacuumShow.getState().seed(list);
+  useVacuumWaterShow.getState().seed(list);
+});
 
 /** Quando o app Android ouviu um pedido por voz neste aparelho pela última vez */
 let nativeVoiceAt = 0;
@@ -95,6 +100,7 @@ function useRealtimeConnection(enabled: boolean) {
       (e) => {
         if (e.type === 'device_state') {
           useVacuumShow.getState().observe(e.device); // animação quando o robô começa ou termina
+          useVacuumWaterShow.getState().observe(e.device); // lembrete da água a cada N limpezas
           useDevices.getState().upsert(e.device);
         } else if (e.type === 'devices_reload') void loadDevices();
         else if (e.type === 'litter_update') reloadLitter();
@@ -258,6 +264,7 @@ export default function App() {
       <RecadosLayer />
       <DimOverlay />
       <VacuumCelebration />
+      <VacuumWaterReminder />
       <LitterCelebration />
       <WasherDone />
       <Suspense

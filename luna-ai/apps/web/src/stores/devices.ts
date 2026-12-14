@@ -19,6 +19,8 @@ interface DevicesState {
   vacuumExtra: (entityId: string, id: string, value?: string | boolean) => Promise<string | null>;
   /** Envia (ou remove, com null) a foto do robô. Retorna a mensagem de erro ou null. */
   vacuumPhoto: (entityId: string, photo: Blob | null) => Promise<string | null>;
+  /** Água do robô: 'done' = já troquei (zera); número = avisar a cada N limpezas */
+  vacuumWater: (entityId: string, what: 'done' | number) => Promise<string | null>;
   /** Retorna a mensagem de erro (ou null se deu certo). */
   update: (entityId: string, patch: { aiAllowed?: boolean; aliases?: string[]; hidden?: boolean; name?: string | null; localControl?: boolean }) => Promise<string | null>;
 }
@@ -91,6 +93,18 @@ export const useDevices = create<DevicesState>((set, get) => ({
       return errorMessage(err);
     } finally {
       set((s) => ({ busy: { ...s.busy, [`${entityId}:${id}`]: false } }));
+    }
+  },
+  vacuumWater: async (entityId, what) => {
+    try {
+      const after =
+        what === 'done'
+          ? await api<DeviceDto>(`/api/devices/${entityId}/vacuum/water/reset`, { method: 'POST' })
+          : await api<DeviceDto>(`/api/devices/${entityId}/vacuum/water`, { method: 'PUT', body: { every: what } });
+      get().upsert(after);
+      return null;
+    } catch (err) {
+      return errorMessage(err);
     }
   },
   vacuumPhoto: async (entityId, photo) => {

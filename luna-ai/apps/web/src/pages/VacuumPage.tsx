@@ -5,6 +5,7 @@ import type { DeviceDto, VacuumControl, VacuumCommand } from '@luna/shared';
 import { Page } from '../components/Layout';
 import { RobotImage, squareJpeg } from '../components/RobotImage';
 import { fanLabel } from '../components/VacuumCard';
+import { useVacuumWaterShow } from '../components/VacuumWaterReminder';
 import { Spinner } from '../components/ui';
 import { useDevices } from '../stores/devices';
 
@@ -51,7 +52,7 @@ export default function VacuumPage() {
   const { entityId = '' } = useParams();
   const navigate = useNavigate();
   const device = useDevices((s) => s.devices[entityId]) as DeviceDto | undefined;
-  const { load, vacuum, vacuumExtra, vacuumPhoto } = useDevices();
+  const { load, vacuum, vacuumExtra, vacuumPhoto, vacuumWater } = useDevices();
   const busyMap = useDevices((s) => s.busy);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [menu, setMenu] = useState(false);
@@ -230,6 +231,39 @@ export default function VacuumPage() {
                 </button>
               ))}
             </div>,
+          )}
+
+        {v.water &&
+          section(
+            'Troca da água',
+            <>
+              <div className="mb-2 flex items-baseline justify-between gap-3 text-[13.5px]">
+                <span>{v.water.due ? 'Hora de esvaziar a água suja e encher a limpa' : 'Limpezas desde a última troca'}</span>
+                <span className="m-muted shrink-0 opacity-70">
+                  {v.water.count} de {v.water.every}
+                </span>
+              </div>
+              <span className="mb-4 block h-[7px] overflow-hidden rounded bg-white/10">
+                <span
+                  className="block h-full rounded"
+                  style={{ width: `${Math.min(100, (v.water.count / v.water.every) * 100)}%`, background: v.water.due ? 'linear-gradient(90deg,#fbbf24,#f59e0b)' : 'linear-gradient(90deg,var(--accent-1),var(--accent-2))' }}
+                />
+              </span>
+              <p className={`${label} mb-2`}>Avisar a cada</p>
+              <Chips
+                options={[2, 3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) }))}
+                value={String(v.water.every)}
+                busy={busy}
+                onPick={(val) => void vacuumWater(entityId, Number(val)).then((err) => setMsg(err ? { text: err, ok: false } : { text: `Aviso a cada ${val} limpezas.`, ok: true }))}
+              />
+              <button
+                className="m-chip mt-4 w-full justify-center"
+                style={{ padding: '11px 10px', fontSize: 14 }}
+                onClick={() => void vacuumWater(entityId, 'done').then((err) => (err || useVacuumWaterShow.getState().observe(useDevices.getState().devices[entityId]!), setMsg(err ? { text: err, ok: false } : { text: 'Água trocada. Contagem zerada.', ok: true })))}
+              >
+                Já troquei a água
+              </button>
+            </>,
           )}
 
         {x && x.consumables.length > 0 &&

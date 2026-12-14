@@ -7,7 +7,7 @@ import { requireAdmin, requireAuth } from '../../middleware/auth';
 const params = z.object({ entityId: z.string().regex(/^[a-z_]+\.[a-z0-9_]+$/, 'entity_id inválido') });
 
 export async function deviceRoutes(app: FastifyInstance) {
-  const { devices, actionLogs, vacuumPhotos } = app.services;
+  const { devices, actionLogs, vacuumPhotos, vacuumWater } = app.services;
 
   app.get('/api/devices', { preHandler: requireAuth }, async (req) => {
     const { all } = z.object({ all: z.coerce.boolean().optional() }).parse(req.query);
@@ -42,6 +42,21 @@ export async function deviceRoutes(app: FastifyInstance) {
   app.post('/api/devices/:entityId/vacuum/extra', { preHandler: requireAuth }, async (req) => {
     const { id, value } = vacuumExtraSchema.parse(req.body);
     return devices.vacuumExtra(params.parse(req.params).entityId, id, value, { source: 'ui', userId: req.user!.id });
+  });
+
+  // Água do robô: “Já troquei” zera a contagem; dá para escolher de quantas em quantas limpezas avisar
+  app.post('/api/devices/:entityId/vacuum/water/reset', { preHandler: requireAuth }, async (req) => {
+    const id = params.parse(req.params).entityId;
+    await devices.get(id);
+    await vacuumWater.reset(id);
+    return devices.get(id);
+  });
+  app.put('/api/devices/:entityId/vacuum/water', { preHandler: requireAuth }, async (req) => {
+    const id = params.parse(req.params).entityId;
+    const { every } = z.object({ every: z.number().int().min(2).max(10) }).parse(req.body);
+    await devices.get(id);
+    await vacuumWater.setEvery(id, every);
+    return devices.get(id);
   });
 
   // Foto do robô (a imagem exata do aparelho do usuário)

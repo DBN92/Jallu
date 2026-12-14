@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { DeviceDto, VacuumCommand } from '@luna/shared';
+import type { DeviceDto, VacuumCommand, VacuumWater as VacuumWaterInfo } from '@luna/shared';
 import type { Db } from '../../lib/db';
 import { AppError, badRequest, forbidden, notFound } from '../../lib/errors';
 import { normalize, safeJson, significantTokens } from '../../lib/text';
@@ -73,6 +73,22 @@ export class DevicesService extends EventEmitter {
     else this.photos.set(entityId, version);
     const s = this.states.get(entityId);
     if (s) this.emit('state', this.dto(s));
+  }
+
+  /** Lembrete da água do robô (contagem de limpezas), quando ligado no app.ts */
+  private waterOf: ((entityId: string) => VacuumWaterInfo | null) | null = null;
+  setWaterProvider(fn: (entityId: string) => VacuumWaterInfo | null) {
+    this.waterOf = fn;
+  }
+  /** Reenvia o aparelho para as telas (ex.: contagem da água mudou) */
+  touch(entityId: string) {
+    const s = this.states.get(entityId);
+    if (s) this.emit('state', this.dto(s));
+  }
+  /** Nome do aparelho, se o HA conhece */
+  nameOf(entityId: string): string | undefined {
+    const s = this.states.get(entityId);
+    return s ? this.dto(s).name : undefined;
   }
 
   setRegistryProvider(fn: () => Promise<Map<string, { deviceId: string | null }>>) {
@@ -162,7 +178,7 @@ export class DevicesService extends EventEmitter {
   private dto(state: HaState): DeviceDto {
     const meta = this.meta.get(state.entity_id) ?? { aiAllowed: false, aliases: [], hidden: false, customName: null, localControl: null };
     if (domainOf(state.entity_id) !== 'vacuum') return { ...toDeviceDto(state, meta), localControl: this.localControl(state) };
-    return toDeviceDto(state, { ...meta, battery: this.vacuumBattery(state), extras: buildExtras(state.entity_id, this.companionsOf(state.entity_id)), photo: this.photos.get(state.entity_id) ?? null });
+    return toDeviceDto(state, { ...meta, battery: this.vacuumBattery(state), extras: buildExtras(state.entity_id, this.companionsOf(state.entity_id)), photo: this.photos.get(state.entity_id) ?? null, water: this.waterOf?.(state.entity_id) ?? null });
   }
 
   /** null = o aparelho não aceita comando pela rede da casa; senão, se está em uso */

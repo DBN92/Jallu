@@ -672,7 +672,9 @@ function PainelVacuum({ device, onMsg }: { device: DeviceDto; onMsg: (m: string)
       ? { text: `limpando agora${v.fanSpeed ? ` · ${fanLabel(v.fanSpeed).toLowerCase()}` : ''}`, cls: 'on' }
       : v.phase === 'returning'
         ? { text: 'voltando para a base', cls: 'on' }
-        : x?.dryingMinutes
+        : v.water?.due
+          ? { text: 'hora de trocar a água', cls: 'warn' }
+          : x?.dryingMinutes
           ? { text: `pano secando · ${x.dryingMinutes} min`, cls: '' }
           : worn
             ? { text: `trocar ${worn.label.toLowerCase()} (${worn.percent}%)`, cls: 'warn' }
