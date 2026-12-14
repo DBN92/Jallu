@@ -13,14 +13,14 @@ import { useDevices } from '../stores/devices';
 const card: CSSProperties = { background: 'var(--card, rgba(8,24,36,.78))', border: '1px solid var(--line, rgba(0,229,255,.18))', borderRadius: 'var(--card-r, 24px)', padding: 16 };
 const label = 'm-label text-[11.5px] tracking-[0.12em] uppercase opacity-70';
 
-/** “quarta, 16/12 às 9h” (hoje / amanhã quando for o caso) */
+/** “quarta, 16/12 às 19h” (hoje / amanhã quando for o caso) */
 const nextLabel = (day: string) => {
   const d = new Date(`${day}T12:00:00`);
   const today = new Date();
   today.setHours(12, 0, 0, 0);
   const diff = Math.round((d.getTime() - today.getTime()) / 86_400_000);
   const when = diff === 0 ? 'hoje' : diff === 1 ? 'amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
-  return `${when} às 9h`;
+  return `${when} às 19h`;
 };
 
 const duration = (min: number) => {

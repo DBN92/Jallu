@@ -31,7 +31,7 @@ async function svc(start: string, file?: object) {
 }
 
 describe('Água do robô (a cada N dias)', () => {
-  it('avisa no dia da troca às 9h e repete uma vez por dia até “Já troquei”', async () => {
+  it('avisa no dia da troca às 19h e repete uma vez por dia até “Já troquei”', async () => {
     // segunda 14/12 às 18h (São Paulo) marcou a troca
     const { w, sent, changed, set, dir } = await svc('2026-12-14T21:00:00Z');
     await w.reset(ID);
@@ -39,26 +39,26 @@ describe('Água do robô (a cada N dias)', () => {
     set('2026-12-15T13:00:00Z'); // terça 10h
     await w.tick(nameOf);
     expect(w.info(ID)).toMatchObject({ count: 1, due: false });
-    set('2026-12-16T11:00:00Z'); // quarta 8h: ainda cedo
+    set('2026-12-16T21:00:00Z'); // quarta 18h: ainda cedo
     await w.tick(nameOf);
     expect(sent).toEqual([]);
-    set('2026-12-16T12:05:00Z'); // quarta 9h05
+    set('2026-12-16T22:05:00Z'); // quarta 19h05
     changed.length = 0;
     await w.tick(nameOf);
     await w.tick(nameOf);
     expect(sent).toEqual(['Hora de cuidar da água do Robô']);
     expect(changed).toEqual([ID]);
     expect(w.info(ID)).toMatchObject({ count: 2, due: true });
-    set('2026-12-17T11:00:00Z'); // quinta 8h: não repete antes das 9h
+    set('2026-12-17T21:00:00Z'); // quinta 18h: não repete antes das 19h
     await w.tick(nameOf);
     expect(sent).toHaveLength(1);
-    set('2026-12-17T12:30:00Z');
+    set('2026-12-17T22:30:00Z');
     await w.tick(nameOf);
     await w.tick(nameOf);
     expect(sent).toEqual(['Hora de cuidar da água do Robô', 'A água do Robô ainda precisa de troca']);
     await w.reset(ID);
     expect(w.info(ID)).toMatchObject({ count: 0, due: false, nextDay: '2026-12-19' });
-    set('2026-12-18T12:30:00Z');
+    set('2026-12-18T22:30:00Z');
     await w.tick(nameOf);
     expect(sent).toHaveLength(2);
     expect(statSync(join(dir, 'vacuum-water.json')).mode & 0o777).toBe(0o600);
@@ -69,7 +69,7 @@ describe('Água do robô (a cada N dias)', () => {
     await w.reset(ID);
     await w.setEvery(ID, 1);
     expect(w.info(ID).nextDay).toBe('2026-12-15');
-    set('2026-12-15T12:30:00Z');
+    set('2026-12-15T22:30:00Z');
     await w.tick(nameOf);
     expect(sent).toHaveLength(1);
     await w.setEvery(ID, 3); // ainda não chegou o dia: tira o aviso

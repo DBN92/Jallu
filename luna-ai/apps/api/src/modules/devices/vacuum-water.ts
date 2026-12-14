@@ -8,7 +8,7 @@ export const DEFAULT_EVERY = 2;
 export const MIN_EVERY = 1;
 export const MAX_EVERY = 7;
 /** Hora (fuso da casa) em que o aviso aparece no dia da troca */
-export const REMIND_HOUR = 9;
+export const REMIND_HOUR = 19;
 const VERSION = 3;
 const DAY_MS = 86_400_000;
 
@@ -25,9 +25,9 @@ interface Entry {
 }
 
 /**
- * Lembrete da água do robô: a cada N dias (padrão 2) desde a última troca, às 9h, pede para esvaziar
+ * Lembrete da água do robô: a cada N dias (padrão 2) desde a última troca, às 19h, pede para esvaziar
  * a água suja e encher a limpa. Avisa no celular e mostra a animação nas telas; depois repete uma vez
- * por dia, às 9h, até alguém marcar “Já troquei”. (Contar limpezas não funcionou: o robô volta à base
+ * por dia, às 19h, até alguém marcar “Já troquei”. (Contar limpezas não funcionou: o robô volta à base
  * no meio para lavar o pano e o contador dele não é confiável.)
  */
 export class VacuumWater {
@@ -137,7 +137,7 @@ export class VacuumWater {
     return this.info(entityId);
   }
 
-  /** Confere a cada poucos minutos: chegou o dia (a partir das 9h)? Avisa uma vez por dia até a troca. */
+  /** Confere a cada poucos minutos: chegou o dia (a partir das 19h)? Avisa uma vez por dia até a troca. */
   async tick(nameOf: (entityId: string) => string | undefined) {
     if (!this.loaded) return;
     const today = this.day();

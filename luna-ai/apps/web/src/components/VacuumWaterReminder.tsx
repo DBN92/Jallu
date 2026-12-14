@@ -5,7 +5,7 @@ import { useDevices } from '../stores/devices';
 import { useVacuumShow } from './VacuumCelebration';
 
 /**
- * Lembrete da água do robô: a cada N dias (o servidor confere, às 9h), aparece uma janela com a
+ * Lembrete da água do robô: a cada N dias (o servidor confere, às 19h), aparece uma janela com a
  * base esvaziando a água suja e enchendo a limpa. “Já troquei” zera a contagem; “Lembrar depois” só fecha
  * (o aviso continua no cartão do robô e no celular, uma vez por dia). Aparece depois da animação de “Casa limpa”.
  */

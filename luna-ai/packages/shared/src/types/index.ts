@@ -87,7 +87,7 @@ export interface VacuumWater {
   count: number;
   /** A cada quantos dias trocar */
   every: number;
-  /** Dia da próxima troca (AAAA-MM-DD, fuso da casa; o aviso sai às 9h) */
+  /** Dia da próxima troca (AAAA-MM-DD, fuso da casa; o aviso sai às 19h) */
   nextDay: string;
   /** Já passou da hora de trocar (até alguém marcar “Já troquei”) */
   due: boolean;
