@@ -74,11 +74,18 @@ export class VacuumWater {
     return this.data[id];
   }
 
-  private async save() {
-    await mkdir(dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    await writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    await rename(tmp, this.file);
+  private saving: Promise<void> = Promise.resolve();
+  /** Gravações em fila (duas ao mesmo tempo disputariam o mesmo arquivo temporário). */
+  private save() {
+    const run = async () => {
+      await mkdir(dirname(this.file), { recursive: true });
+      const tmp = `${this.file}.tmp`;
+      await writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+      await rename(tmp, this.file);
+    };
+    const next = this.saving.then(run, run);
+    this.saving = next.catch(() => undefined);
+    return next;
   }
 
   /** Dia da troca (AAAA-MM-DD, fuso da casa) */
