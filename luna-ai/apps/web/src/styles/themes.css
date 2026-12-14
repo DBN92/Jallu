@@ -755,6 +755,15 @@ html.calm-motion .pn-cs-bar { display: none; }
 .pn-key.dial::after { content: ''; position: absolute; right: 14px; top: 14px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid rgba(165, 243, 252, 0.75); }
 .pn-key b { padding-right: 12px; }
 .pn-key.off-line { opacity: 0.45; }
+/* Nome que não cabe: desliza uma vez até o fim e volta (components/KeyName.tsx) */
+.pn-key b.mq-box { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+.pn-key b.mq-box > .mq { display: inline-block; padding: 0; opacity: 1; font-size: inherit; }
+.pn-key b.mq-box.mq-run { text-overflow: clip; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
+.pn-key b.mq-box.mq-run > .mq { animation: mq-slide var(--mq-t, 4s) ease-in-out 0.6s both; }
+@keyframes mq-slide { 0%, 12% { transform: translateX(0); } 45%, 68% { transform: translateX(calc(-1 * var(--mq-d))); } 100% { transform: translateX(0); } }
+html.calm-motion .pn-key b.mq-box > .mq { animation: none !important; }
+html.calm-motion .pn-key b.mq-box.mq-run { text-overflow: ellipsis; -webkit-mask-image: none; mask-image: none; }
+@media (prefers-reduced-motion: reduce) { .pn-key b.mq-box > .mq { animation: none !important; } .pn-key b.mq-box.mq-run { text-overflow: ellipsis; -webkit-mask-image: none; mask-image: none; } }
 /* Árvore e cortina de Natal no botão (components/XmasArt.tsx): luzes acendem em sequência, neve 2 s ao ligar */
 .pn-key.xm { overflow: hidden; }
 .pn-key.xm b, .pn-key.xm > span:not(.xm-art):not(.xm-snow) { padding-right: 46px; }

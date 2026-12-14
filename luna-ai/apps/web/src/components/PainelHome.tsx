@@ -27,6 +27,7 @@ import { useSettings } from '../stores/settings';
 import { useLuiza } from '../stores/luiza';
 import { LuizaHomeCard } from './luiza/LuizaHomeCard';
 import { XmasArt, xmasKind } from './XmasArt';
+import { KeyName } from './KeyName';
 
 const SCENE_ICON: Record<TvSceneIcon, typeof Film> = { film: Film, moon: Moon, sun: Sun, off: PowerOff, bed: Bed, spark: Sparkles };
 const DIAL_KEY = 'luna.painel.dial';
@@ -442,7 +443,7 @@ export function PainelHome(p: ModernHomeProps) {
               onClick={() => tileClick(d)}
               onContextMenu={(e) => e.preventDefault()}
             >
-              <b>{d.name}</b>
+              <KeyName name={d.name} on={!!d.isOn} />
               <span>{stateText(d)}</span>
               {xm && <XmasArt kind={xm} on={!!d.isOn} />}
               <i />
