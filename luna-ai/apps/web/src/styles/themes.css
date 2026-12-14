@@ -765,8 +765,8 @@ html.calm-motion .pn-key b.mq-box > .mq { animation: none !important; }
 html.calm-motion .pn-key b.mq-box.mq-run { text-overflow: ellipsis; -webkit-mask-image: none; mask-image: none; }
 @media (prefers-reduced-motion: reduce) { .pn-key b.mq-box > .mq { animation: none !important; } .pn-key b.mq-box.mq-run { text-overflow: ellipsis; -webkit-mask-image: none; mask-image: none; } }
 /* Árvore e cortina de Natal no botão (components/XmasArt.tsx): luzes acendem em sequência, neve 2 s ao ligar */
-.pn-key.xm { overflow: hidden; }
-.pn-key.xm b, .pn-key.xm > span:not(.xm-art):not(.xm-snow) { padding-right: 46px; }
+.pn-key.has-art { overflow: hidden; }
+.pn-key.has-art b, .pn-key.has-art > span:not(.xm-art):not(.xm-snow) { padding-right: 46px; }
 .pn-key .xm-art { position: absolute; right: 12px; bottom: 20px; height: clamp(34px, calc(100% - 52px), 170px); aspect-ratio: 60 / 72; pointer-events: none; opacity: 1; font-size: 0; }
 .xm-art svg { width: 100%; height: 100%; overflow: visible; }
 .xm-leaf { fill: rgba(20, 83, 45, 0.35); stroke: rgba(134, 239, 172, 0.25); stroke-width: 1; stroke-linejoin: round; transition: fill 0.8s; }
@@ -794,6 +794,70 @@ html.calm-motion .xm-star { animation: none !important; }
 html.calm-motion .xm-snow { display: none; }
 html.calm-motion .xl .xb, html.calm-motion .xl .xh, html.calm-motion .xm-star * { transition-delay: 0s !important; }
 @media (prefers-reduced-motion: reduce) { .xm-snow { display: none; } .xm-star { animation: none !important; } }
+/* Desenhos dos outros aparelhos (components/KeyArt.tsx): animam uma vez ao ligar/desligar */
+.dv-art * { vector-effect: non-scaling-stroke; }
+.dv-base, .dv-frame, .dv-ring, .dv-glass, .dv-cup, .dv-handle, .dv-cable { fill: none; stroke: #475569; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: stroke .4s, fill .4s; }
+.dv-art .dv-led { fill: #334155; transition: fill .3s; }
+.on .dv-art .dv-led { fill: #4ade80; }
+/* lâmpada: acende o filamento, o vidro esquenta e os raios saem uma vez */
+.dv-light .dv-halo { fill: #fde68a; opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.6); transition: opacity .5s, transform .5s; }
+.dv-light .dv-fil { fill: none; stroke: #475569; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s; }
+.dv-light .dv-ray { stroke: #fde68a; stroke-width: 1.6; stroke-linecap: round; opacity: 0; }
+.on .dv-light .dv-glass { stroke: #fde68a; fill: rgba(253, 230, 138, .22); transition-delay: .15s; }
+.on .dv-light .dv-fil { stroke: #fcd34d; }
+.on .dv-light .dv-halo { opacity: .22; transform: scale(1); transition-delay: .15s; }
+.on .dv-light .dv-ray { opacity: .55; transition: opacity .3s calc(.25s + var(--i) * 40ms); }
+.just-on.dv-light .dv-ray { animation: dv-ray .7s ease-out calc(.2s + var(--i) * 40ms) both; }
+@keyframes dv-ray { 0% { opacity: 0; transform: scale(.6); } 50% { opacity: 1; } 100% { opacity: .55; transform: scale(1); } }
+.dv-light .dv-ray { transform-box: view-box; transform-origin: 30px 27px; }
+/* fita de LED: acende da esquerda para a direita */
+.dv-led .xm-wire { stroke-width: 1.4; }
+/* ventilador: dá duas voltas e para; o vento fica parado e suave */
+.dv-fan .dv-blades path { fill: #334155; transition: fill .4s; }
+.dv-fan .dv-hub { fill: #475569; }
+.dv-fan .dv-blades { transform-box: view-box; transform-origin: 26px 34px; }
+.dv-fan .dv-wind path { fill: none; stroke: #a5f3fc; stroke-width: 1.6; stroke-linecap: round; opacity: 0; transition: opacity .4s; }
+.on .dv-fan .dv-ring { stroke: rgba(165, 243, 252, .55); }
+.on .dv-fan .dv-blades path { fill: rgba(165, 243, 252, .65); }
+.on .dv-fan .dv-wind path { opacity: .5; transition-delay: .9s; }
+.just-on.dv-fan .dv-blades { animation: dv-spin 2.2s cubic-bezier(.3, .1, .2, 1) both; }
+.dv-fan.just-off .dv-blades { animation: dv-spin 1.2s cubic-bezier(.1, .5, .3, 1) both; }
+@keyframes dv-spin { from { transform: rotate(0); } to { transform: rotate(720deg); } }
+/* TV: tela abre como TV antiga (linha → imagem) e fecha num ponto */
+.dv-tv .dv-screen { transform-box: view-box; transform-origin: 30px 33px; transform: scale(0, .03); opacity: 0; transition: transform .35s ease-in, opacity .2s .3s; }
+.dv-tv .dv-screen rect { fill: rgba(56, 189, 248, .28); }
+.dv-tv .dv-pic { fill: rgba(165, 243, 252, .5); }
+.dv-tv .dv-sun { fill: #fde68a; }
+.on .dv-tv .dv-frame { stroke: rgba(165, 243, 252, .6); }
+.on .dv-tv .dv-screen { transform: scale(1); opacity: 1; transition: none; }
+.just-on.dv-tv .dv-screen { animation: dv-crt .7s ease-out both; }
+@keyframes dv-crt { 0% { transform: scale(0, .03); opacity: 1; } 45% { transform: scale(1, .03); } 100% { transform: scale(1); } }
+/* cafeteira: a fumaça sobe por 2,5 s e depois fica parada, clarinha */
+.dv-coffee .dv-steam path { fill: none; stroke: #e2e8f0; stroke-width: 1.6; stroke-linecap: round; opacity: 0; transition: opacity .4s; }
+.dv-coffee .dv-coffee { stroke: #475569; stroke-width: 2.4; stroke-linecap: round; transition: stroke .4s; }
+.on .dv-coffee .dv-cup, .on .dv-coffee .dv-handle { stroke: #fbbf24; }
+.on .dv-coffee .dv-coffee { stroke: #b45309; }
+.on .dv-coffee .dv-steam path { opacity: .4; }
+.just-on.dv-coffee .dv-steam path { animation: dv-steam 1.3s ease-out calc(var(--i) * .25s) 2 both; }
+@keyframes dv-steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: .9; } 100% { opacity: .4; transform: translateY(0); } }
+/* ar-condicionado: o vento desce uma vez e fica */
+.dv-climate .dv-flap { stroke: #475569; stroke-width: 1.6; stroke-linecap: round; }
+.dv-climate .dv-air path { fill: none; stroke: #a5f3fc; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 30; stroke-dashoffset: 30; opacity: 0; transition: opacity .4s; }
+.on .dv-climate .dv-frame { stroke: rgba(165, 243, 252, .6); }
+.on .dv-climate .dv-air path { opacity: .55; stroke-dashoffset: 0; }
+.just-on.dv-climate .dv-air path { animation: dv-air 1.2s ease-out calc(var(--i) * .12s) both; }
+@keyframes dv-air { from { stroke-dashoffset: 30; opacity: 1; } to { stroke-dashoffset: 0; opacity: .55; } }
+/* tomada/interruptor: a energia corre pelo fio e acende o raio */
+.dv-outlet .dv-hole { fill: #334155; }
+.dv-outlet .dv-spark { fill: none; stroke: #a5f3fc; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 6 60; stroke-dashoffset: 66; opacity: 0; }
+.dv-outlet .dv-bolt { fill: #a5f3fc; opacity: 0; transition: opacity .3s; }
+.on .dv-outlet .dv-frame { stroke: rgba(165, 243, 252, .6); }
+.on .dv-outlet .dv-cable { stroke: rgba(165, 243, 252, .4); }
+.on .dv-outlet .dv-bolt { opacity: .8; transition-delay: .7s; }
+.just-on.dv-outlet .dv-spark { animation: dv-spark .8s ease-in both; }
+@keyframes dv-spark { 0% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 66; opacity: 1; } }
+html.calm-motion .dv-art *, html.calm-motion .dv-art { animation: none !important; transition-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) { .dv-art *, .dv-art { animation: none !important; } }
 .pn-empty { grid-column: 1 / -1; color: rgba(224, 242, 254, 0.5); font-size: 14px; }
 /* Telinha */
 .pn-screen { border-left: 1px solid rgba(125, 211, 252, 0.1); padding-left: 24px; }

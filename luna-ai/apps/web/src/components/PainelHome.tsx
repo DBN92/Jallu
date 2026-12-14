@@ -26,7 +26,8 @@ import { LiveBackground } from '../backgrounds/LiveBackground';
 import { useSettings } from '../stores/settings';
 import { useLuiza } from '../stores/luiza';
 import { LuizaHomeCard } from './luiza/LuizaHomeCard';
-import { XmasArt, xmasKind } from './XmasArt';
+import { xmasKind } from './XmasArt';
+import { KeyArt } from './KeyArt';
 import { KeyName } from './KeyName';
 
 const SCENE_ICON: Record<TvSceneIcon, typeof Film> = { film: Film, moon: Moon, sun: Sun, off: PowerOff, bed: Bed, spark: Sparkles };
@@ -434,7 +435,7 @@ export function PainelHome(p: ModernHomeProps) {
             return (
             <button
               key={d.entityId}
-              className={`pn-key ${d.isOn ? 'on' : ''} ${d.available ? '' : 'off-line'} ${dialDev?.entityId === d.entityId ? 'dial' : ''} ${xm ? 'xm' : ''}`}
+              className={`pn-key ${d.isOn ? 'on' : ''} ${d.available ? '' : 'off-line'} ${dialDev?.entityId === d.entityId ? 'dial' : ''} has-art ${xm ? 'xm' : ''}`}
               onPointerDown={(e) => tileDown(e, d)}
               onPointerMove={tileMove}
               onPointerUp={tileCancel}
@@ -445,7 +446,7 @@ export function PainelHome(p: ModernHomeProps) {
             >
               <KeyName name={d.name} on={!!d.isOn} />
               <span>{stateText(d)}</span>
-              {xm && <XmasArt kind={xm} on={!!d.isOn} />}
+              <KeyArt device={d} on={!!d.isOn} />
               <i />
             </button>
             );
