@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,7 +14,11 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-const robo = (phase: VacuumInfo['phase']) => ({ entityId: 'vacuum.robo', name: 'Robô', vacuum: { phase } as VacuumInfo });
+const robo = (phase: VacuumInfo['phase'], totalCount?: number) => ({
+  entityId: 'vacuum.robo',
+  name: 'Robô',
+  vacuum: { phase, extras: totalCount === undefined ? null : { stats: { totalCount } } } as VacuumInfo,
+});
 
 async function svc(start = '2026-12-14T12:00:00Z') {
   const dir = mkdtempSync(join(tmpdir(), 'vac-water-'));
@@ -29,6 +33,8 @@ async function svc(start = '2026-12-14T12:00:00Z') {
     now = new Date(now.getTime() + min * 60_000);
     await w.observe(robo('returning'));
     await w.observe(robo('docked'));
+    now = new Date(now.getTime() + 46 * 60_000); // fica parado na base
+    await w.settle(() => 'Robô');
   };
   return { w, sent, run, dir, set: (iso: string) => (now = new Date(iso)), advance: (min: number) => (now = new Date(now.getTime() + min * 60_000)) };
 }
@@ -63,7 +69,67 @@ describe('Água do robô', () => {
     await w.observe(robo('cleaning'));
     advance(10);
     await w.observe(robo('docked'));
+    advance(46);
+    await w.settle(() => 'Robô');
     expect(w.info('vacuum.robo').count).toBe(1);
+  });
+
+  it('voltar à base no meio (lavar pano, recarregar) não conta como outra limpeza', async () => {
+    const { w, sent, advance } = await svc();
+    await w.observe(robo('docked'));
+    await w.observe(robo('cleaning'));
+    for (let i = 0; i < 5; i++) {
+      advance(12);
+      await w.observe(robo('returning'));
+      await w.observe(robo('docked')); // lavando o pano
+      advance(6);
+      await w.settle(() => 'Robô');
+      expect(w.info('vacuum.robo').count).toBe(0);
+      await w.observe(robo('cleaning'));
+    }
+    advance(10);
+    await w.observe(robo('docked'));
+    advance(30);
+    await w.settle(() => 'Robô');
+    expect(w.info('vacuum.robo').count).toBe(0); // ainda pode voltar a limpar
+    advance(16);
+    await w.settle(() => 'Robô');
+    expect(w.info('vacuum.robo').count).toBe(1);
+    expect(sent).toEqual([]);
+  });
+
+  it('usa o contador de limpezas do próprio robô quando existe', async () => {
+    const { w, sent } = await svc();
+    await w.observe(robo('docked', 120));
+    expect(w.info('vacuum.robo').count).toBe(0);
+    // idas e voltas à base sem o contador mudar não contam
+    for (let i = 0; i < 4; i++) {
+      await w.observe(robo('cleaning', 120));
+      await w.observe(robo('docked', 120));
+    }
+    expect(w.info('vacuum.robo').count).toBe(0);
+    await w.observe(robo('docked', 121));
+    expect(w.info('vacuum.robo').count).toBe(1);
+    await w.observe(robo('docked', 124));
+    expect(w.info('vacuum.robo')).toMatchObject({ count: 4, due: true });
+    expect(sent).toHaveLength(1);
+    await w.reset('vacuum.robo');
+    await w.observe(robo('docked', 124));
+    expect(w.info('vacuum.robo').count).toBe(0);
+    await w.observe(robo('docked', 125));
+    expect(w.info('vacuum.robo').count).toBe(1);
+  });
+
+  it('contagem da versão antiga (que contava cada volta à base) é corrigida', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vac-water-'));
+    dirs.push(dir);
+    writeFileSync(join(dir, 'vacuum-water.json'), JSON.stringify({ 'vacuum.robo': { count: 4, every: 4, since: null, dueSince: '2026-12-14T12:00:00Z', lastReset: null, notifiedDay: '2026-12-14' } }));
+    const w = new VacuumWater(dir, 'America/Sao_Paulo', () => new Date('2026-12-14T15:00:00Z'));
+    await w.init();
+    expect(w.info('vacuum.robo')).toMatchObject({ count: 1, due: false });
+    await w.observe(robo('docked', 57));
+    await w.observe(robo('docked', 58));
+    expect(w.info('vacuum.robo').count).toBe(2);
   });
 
   it('lembra de novo uma vez por dia a partir das 9h, até marcar “Já troquei”', async () => {
@@ -90,9 +156,12 @@ describe('Água do robô', () => {
     await w.observe(robo('docked'));
     await w.observe(robo('cleaning'));
     advance(30);
-    const again = new VacuumWater(dir, 'America/Sao_Paulo', () => new Date('2026-12-14T12:30:00Z'));
+    let t = new Date('2026-12-14T12:30:00Z');
+    const again = new VacuumWater(dir, 'America/Sao_Paulo', () => t);
     await again.init();
     await again.observe(robo('docked'));
+    t = new Date('2026-12-14T13:20:00Z');
+    await again.settle(() => 'Robô');
     expect(again.info('vacuum.robo').count).toBe(1);
   });
 
