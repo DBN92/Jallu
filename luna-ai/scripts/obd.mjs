@@ -86,13 +86,14 @@ function pickChannels(objs, devPath) {
 export async function session(mac, { verbose = false } = {}) {
   const bus = dbus.systemBus();
   const raw = {};
+  let device = null;
   try {
     let dev = await findDevice(bus, mac);
     const name = val(dev.props, 'Name') ?? val(dev.props, 'Alias') ?? '?';
     const address = val(dev.props, 'Address');
     if (verbose && dev.rssi != null) log(`Achei ${name} · sinal ${dev.rssi} dBm${dev.rssi < -88 ? ' (fraco: o servidor está longe do carro)' : ''}`);
     let devObj = await bus.getProxyObject(BLUEZ, dev.path);
-    let device = devObj.getInterface('org.bluez.Device1');
+    device = devObj.getInterface('org.bluez.Device1');
     let devProps = devObj.getInterface('org.freedesktop.DBus.Properties');
     let connected = (await devProps.Get('org.bluez.Device1', 'Connected')).value;
     let lastErr = '';
@@ -154,6 +155,7 @@ export async function session(mac, { verbose = false } = {}) {
       try {
         await writeRaw('ATI');
       } catch (e) {
+        if (/not connected/i.test(errText(e))) throw new Error(`A conexão caiu logo depois de conectar (${errText(e)}).`);
         if (verbose) log(`  mandar por ${w.uuid} (${w.type === 'command' ? 'sem confirmação' : 'com confirmação'}) não deu: ${errText(e)}`);
         continue;
       }
@@ -224,6 +226,8 @@ export async function session(mac, { verbose = false } = {}) {
       await device.Disconnect().catch(() => undefined);
     }
   } finally {
+    // sempre solta o adaptador, mesmo se caiu no meio (senão a próxima tentativa herda a conexão quebrada)
+    if (device) await device.Disconnect().catch(() => undefined);
     bus.disconnect();
   }
 }
@@ -257,13 +261,30 @@ function report({ info, raw }) {
   log('Só leitura: nada foi apagado nem mudado no carro.');
 }
 
+/** A conexão caiu (sinal fraco): vale recomeçar do zero */
+export const dropped = (e) => /caiu|not connected|le-connection|ATT error|disconnected|In Progress/i.test(String(e?.message ?? e));
+
 if (process.argv[2] === '--teste') {
   const mac = process.argv[3] && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(process.argv[3]) ? process.argv[3] : null;
-  session(mac, { verbose: true })
-    .then(report)
-    .catch((e) => {
-      console.error(`✗ ${e.message ?? e}`);
-      if (/AccessDenied|not allowed/i.test(String(e.message))) console.error('  Rode com sudo.');
-      process.exit(1);
-    });
+  const TRIES = 4;
+  (async () => {
+    for (let i = 1; ; i++) {
+      try {
+        report(await session(mac, { verbose: true }));
+        if (i > 1) log(`(funcionou na rodada ${i} de ${TRIES})`);
+        return;
+      } catch (e) {
+        if (i < TRIES && dropped(e)) {
+          log(`  ${e.message ?? e}`);
+          log(`↻ Recomeçando do zero (rodada ${i + 1} de ${TRIES})…`);
+          await sleep(2500);
+          continue;
+        }
+        console.error(`✗ ${e.message ?? e}`);
+        if (dropped(e)) console.error(`  Caiu nas ${TRIES} rodadas: o sinal entre o servidor e o carro está fraco demais.`);
+        if (/AccessDenied|not allowed/i.test(String(e.message))) console.error('  Rode com sudo.');
+        process.exit(1);
+      }
+    }
+  })();
 }
