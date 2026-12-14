@@ -1,0 +1,200 @@
+// Conversa com o adaptador OBD2 Bluetooth (BLE) do carro pelo BlueZ do servidor (D-Bus do sistema, root).
+// Só LÊ: bateria, luz de defeito, códigos, km. Nunca apaga códigos nem muda nada no carro.
+// Uso: sudo node scripts/obd.mjs --teste [MAC]   (mostra tudo o que o carro informa)
+import dbus from 'dbus-next';
+import * as elm from './obd-elm.mjs';
+
+const { Variant } = dbus;
+const BLUEZ = 'org.bluez';
+const NAME_RE = /obd|elm|v-?link|vgate|konnwei|icar|veepeak|carista|obdlink/i;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(...a);
+const fmt = (n, d = 1) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const short = (uuid) => (/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i.test(uuid) ? uuid.slice(4, 8) : uuid).toLowerCase();
+
+async function objects(bus) {
+  const root = await bus.getProxyObject(BLUEZ, '/');
+  return root.getInterface('org.freedesktop.DBus.ObjectManager').GetManagedObjects();
+}
+const val = (props, k) => props?.[k]?.value;
+
+/** Acha o adaptador: pelo MAC, ou pelo nome (OBDII, ELM327…). Procura por até 20 s se ainda não conhece. */
+async function findDevice(bus, mac) {
+  const match = (objs) =>
+    Object.entries(objs).find(([, ifs]) => {
+      const d = ifs['org.bluez.Device1'];
+      if (!d) return false;
+      return mac ? String(val(d, 'Address')).toUpperCase() === mac.toUpperCase() : NAME_RE.test(String(val(d, 'Name') ?? val(d, 'Alias') ?? ''));
+    });
+  let objs = await objects(bus);
+  let hit = match(objs);
+  if (hit) return { path: hit[0], props: hit[1]['org.bluez.Device1'] };
+  const adapterPath = Object.keys(objs).find((p) => objs[p]['org.bluez.Adapter1']);
+  if (!adapterPath) throw new Error('O servidor não tem placa Bluetooth ligada.');
+  const adapter = (await bus.getProxyObject(BLUEZ, adapterPath)).getInterface('org.bluez.Adapter1');
+  try {
+    await adapter.SetDiscoveryFilter({ Transport: new Variant('s', 'le') });
+  } catch {
+    /* filtro é só ajuda */
+  }
+  log('Procurando o adaptador (até 20 s)…');
+  await adapter.StartDiscovery().catch(() => undefined);
+  try {
+    for (let i = 0; i < 20 && !hit; i++) {
+      await sleep(1000);
+      objs = await objects(bus);
+      hit = match(objs);
+    }
+  } finally {
+    await adapter.StopDiscovery().catch(() => undefined);
+  }
+  if (!hit) throw new Error('Não achei o adaptador. Ele está plugado e com a luz acesa? Alguns desligam com o carro parado: gire a chave.');
+  return { path: hit[0], props: hit[1]['org.bluez.Device1'] };
+}
+
+/** Os dois “canos” do adaptador: um para mandar (write) e outro por onde ele responde (notify) */
+function pickChannels(objs, devPath) {
+  const chars = Object.entries(objs)
+    .filter(([p, ifs]) => p.startsWith(devPath + '/') && ifs['org.bluez.GattCharacteristic1'])
+    .map(([p, ifs]) => {
+      const c = ifs['org.bluez.GattCharacteristic1'];
+      return { path: p, uuid: short(String(val(c, 'UUID'))), flags: val(c, 'Flags') ?? [] };
+    })
+    // serviços padrão do Bluetooth (nome do aparelho, bateria, fabricante) não interessam
+    .filter((c) => !/^2a[0-9a-f]{2}$/.test(c.uuid));
+  const rank = (c, want) => (want.includes(c.uuid) ? 0 : 1);
+  const notify = chars.filter((c) => c.flags.includes('notify') || c.flags.includes('indicate')).sort((a, b) => rank(a, ['fff1', 'ffe1']) - rank(b, ['fff1', 'ffe1']))[0];
+  const write = chars.filter((c) => c.flags.includes('write') || c.flags.includes('write-without-response')).sort((a, b) => rank(a, ['fff2', 'ffe1']) - rank(b, ['fff2', 'ffe1']))[0];
+  return { notify, write, all: chars };
+}
+
+export async function session(mac, { verbose = false } = {}) {
+  const bus = dbus.systemBus();
+  const raw = {};
+  try {
+    const dev = await findDevice(bus, mac);
+    const name = val(dev.props, 'Name') ?? val(dev.props, 'Alias') ?? '?';
+    const address = val(dev.props, 'Address');
+    const devObj = await bus.getProxyObject(BLUEZ, dev.path);
+    const device = devObj.getInterface('org.bluez.Device1');
+    const devProps = devObj.getInterface('org.freedesktop.DBus.Properties');
+    let connected = (await devProps.Get('org.bluez.Device1', 'Connected')).value;
+    for (let i = 0; !connected && i < 3; i++) {
+      try {
+        await device.Connect();
+        connected = true;
+      } catch (e) {
+        if (i === 2) throw new Error(`Não consegui conectar no adaptador: ${e.message ?? e}`);
+        await sleep(1500);
+      }
+    }
+    for (let i = 0; i < 20 && !(await devProps.Get('org.bluez.Device1', 'ServicesResolved')).value; i++) await sleep(500);
+    const ch = pickChannels(await objects(bus), dev.path);
+    if (verbose) {
+      log(`✓ Conectado em ${name} (${address})`);
+      log(`  canais: ${ch.all.map((c) => `${c.uuid} [${c.flags.join(',')}]`).join(' · ') || 'nenhum'}`);
+    }
+    if (!ch.notify || !ch.write) throw new Error('O adaptador conectou, mas não achei os canais de conversa. Mande este resultado.');
+    if (verbose) log(`  uso: responde por ${ch.notify.uuid}, recebe por ${ch.write.uuid}`);
+
+    const nObj = await bus.getProxyObject(BLUEZ, ch.notify.path);
+    const nChar = nObj.getInterface('org.bluez.GattCharacteristic1');
+    const wChar = (await bus.getProxyObject(BLUEZ, ch.write.path)).getInterface('org.bluez.GattCharacteristic1');
+    const writeType = ch.write.flags.includes('write-without-response') && !ch.write.flags.includes('write') ? 'command' : 'request';
+    let buf = '';
+    nObj.getInterface('org.freedesktop.DBus.Properties').on('PropertiesChanged', (iface, changed) => {
+      if (iface === 'org.bluez.GattCharacteristic1' && changed.Value) buf += Buffer.from(changed.Value.value).toString('latin1');
+    });
+    await nChar.StartNotify();
+
+    const send = async (cmd, ms = 4000) => {
+      if (!elm.SAFE.test(cmd)) throw new Error(`Pedido não permitido: ${cmd}`);
+      buf = '';
+      const data = Buffer.from(cmd + '\r', 'latin1');
+      for (let i = 0; i < data.length; i += 20) await wChar.WriteValue(data.subarray(i, i + 20), { type: new Variant('s', writeType) });
+      const end = Date.now() + ms;
+      while (Date.now() < end && !buf.includes('>')) await sleep(50);
+      const out = buf.replace(new RegExp('^' + cmd + '\\s*', 'i'), '');
+      raw[cmd] = out.trim();
+      return out;
+    };
+
+    try {
+      await send('ATZ', 3000);
+      for (const c of ['ATE0', 'ATL0', 'ATS1', 'ATH0', 'ATSP0']) await send(c, 1500);
+      const info = { name, address };
+      info.adapter = elm.lines(await send('ATI', 1500)).join(' ') || null;
+      info.battery = elm.voltage(await send('ATRV', 1500));
+      // Primeiro pedido ao carro: o adaptador procura o protocolo (pode levar uns segundos)
+      const first = await send('0100', 15000);
+      info.ecu = !elm.noAnswer(first);
+      if (info.ecu) {
+        info.protocol = elm.protocol(await send('ATDPN', 1500));
+        const sup = { '00': first };
+        for (const p of ['20', '40', '60', '80', 'A0']) {
+          if (!elm.supported(sup).includes(p)) break;
+          sup[p] = await send('01' + p, 4000);
+        }
+        info.pids = elm.supported(sup);
+        const has = (p) => info.pids.includes(p);
+        info.mil = elm.mil(await send('0101'));
+        const can = info.protocol?.can ?? true;
+        info.stored = elm.dtcs(await send('03', 6000), '03', can);
+        info.pending = elm.dtcs(await send('07', 6000), '07', can);
+        if (can) info.permanent = elm.dtcs(await send('0A', 6000), '0A', can);
+        if (has('05')) info.coolant = elm.coolant(await send('0105'));
+        if (has('31')) info.sinceClear = elm.distance(await send('0131'), '31');
+        if (has('21')) info.withMil = elm.distance(await send('0121'), '21');
+        if (has('A6')) info.odometer = elm.distance(await send('01A6'), 'A6');
+        // tensão de novo: com o motor ligado o alternador sobe para 13,8–14,6 V
+        info.battery2 = elm.voltage(await send('ATRV', 1500));
+      }
+      return { ok: true, info, raw };
+    } finally {
+      await nChar.StopNotify().catch(() => undefined);
+      await device.Disconnect().catch(() => undefined);
+    }
+  } finally {
+    bus.disconnect();
+  }
+}
+
+function report({ info, raw }) {
+  log('');
+  log('== Adaptador ==');
+  log(`${info.name} (${info.address}) · ${info.adapter ?? 'versão não informada'}`);
+  log(`Bateria (no conector): ${info.battery != null ? `${fmt(info.battery)} V` : 'não informou'}`);
+  log('');
+  log('== Carro ==');
+  if (!info.ecu) {
+    log('O carro não respondeu. Ligue a ignição (painel aceso) ou o motor e rode de novo.');
+  } else {
+    log(`Protocolo: ${info.protocol ? `${info.protocol.id} · ${info.protocol.name}` : '?'}`);
+    log(`Luz de defeito: ${info.mil ? (info.mil.on ? `ACESA · ${info.mil.count} código(s)` : `apagada · ${info.mil.count} código(s)`) : '?'}`);
+    log(`Códigos guardados: ${info.stored.length ? info.stored.join(', ') : 'nenhum'}`);
+    log(`Códigos pendentes: ${info.pending.length ? info.pending.join(', ') : 'nenhum'}`);
+    if (info.permanent) log(`Códigos permanentes: ${info.permanent.length ? info.permanent.join(', ') : 'nenhum'}`);
+    log(`Temperatura do motor: ${info.coolant != null ? `${info.coolant} °C` : 'não informou'}`);
+    log(`Km desde que os códigos foram apagados: ${info.sinceClear != null ? `${info.sinceClear.toLocaleString('pt-BR')} km` : 'não informa'}`);
+    log(`Km rodados com a luz acesa: ${info.withMil != null ? `${info.withMil.toLocaleString('pt-BR')} km` : 'não informa'}`);
+    log(`Hodômetro: ${info.odometer != null ? `${info.odometer.toLocaleString('pt-BR')} km` : 'não informa pelo padrão (01A6)'}`);
+    if (info.battery2 != null) log(`Bateria no fim: ${fmt(info.battery2)} V${info.battery2 >= 13.4 ? ' (motor ligado, alternador carregando)' : ''}`);
+    log(`Informações que o carro dá (PIDs): ${info.pids.join(' ')}`);
+  }
+  log('');
+  log('== Respostas cruas (para o Claude) ==');
+  for (const [k, v] of Object.entries(raw)) log(`${k.padEnd(5)} ${v.replace(/\s*[\r\n]+\s*/g, ' | ')}`);
+  log('');
+  log('Só leitura: nada foi apagado nem mudado no carro.');
+}
+
+if (process.argv[2] === '--teste') {
+  const mac = process.argv[3] && /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(process.argv[3]) ? process.argv[3] : null;
+  session(mac, { verbose: true })
+    .then(report)
+    .catch((e) => {
+      console.error(`✗ ${e.message ?? e}`);
+      if (/AccessDenied|not allowed/i.test(String(e.message))) console.error('  Rode com sudo.');
+      process.exit(1);
+    });
+}
