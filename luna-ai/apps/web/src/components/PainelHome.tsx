@@ -26,6 +26,7 @@ import { LiveBackground } from '../backgrounds/LiveBackground';
 import { useSettings } from '../stores/settings';
 import { useLuiza } from '../stores/luiza';
 import { LuizaHomeCard } from './luiza/LuizaHomeCard';
+import { XmasArt, xmasKind } from './XmasArt';
 
 const SCENE_ICON: Record<TvSceneIcon, typeof Film> = { film: Film, moon: Moon, sun: Sun, off: PowerOff, bed: Bed, spark: Sparkles };
 const DIAL_KEY = 'luna.painel.dial';
@@ -427,10 +428,12 @@ export function PainelHome(p: ModernHomeProps) {
           Luzes e aparelhos <span className="pn-hint">· segure uma luz para pôr no botão giratório</span>
         </p>
         <div className="pn-grid" style={{ gridTemplateRows: `repeat(${tileRows}, minmax(84px, ${shownCams.length ? 150 : 400}px))` }}>
-          {tiles.map((d) => (
+          {tiles.map((d) => {
+            const xm = xmasKind(d.name);
+            return (
             <button
               key={d.entityId}
-              className={`pn-key ${d.isOn ? 'on' : ''} ${d.available ? '' : 'off-line'} ${dialDev?.entityId === d.entityId ? 'dial' : ''}`}
+              className={`pn-key ${d.isOn ? 'on' : ''} ${d.available ? '' : 'off-line'} ${dialDev?.entityId === d.entityId ? 'dial' : ''} ${xm ? 'xm' : ''}`}
               onPointerDown={(e) => tileDown(e, d)}
               onPointerMove={tileMove}
               onPointerUp={tileCancel}
@@ -441,9 +444,11 @@ export function PainelHome(p: ModernHomeProps) {
             >
               <b>{d.name}</b>
               <span>{stateText(d)}</span>
+              {xm && <XmasArt kind={xm} on={!!d.isOn} />}
               <i />
             </button>
-          ))}
+            );
+          })}
           {!tiles.length && <p className="pn-empty">Nenhum aparelho ainda. Eles aparecem aqui quando o Home Assistant responder.</p>}
         </div>
         {shownCams.length > 0 && (

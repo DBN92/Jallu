@@ -755,6 +755,36 @@ html.calm-motion .pn-cs-bar { display: none; }
 .pn-key.dial::after { content: ''; position: absolute; right: 14px; top: 14px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid rgba(165, 243, 252, 0.75); }
 .pn-key b { padding-right: 12px; }
 .pn-key.off-line { opacity: 0.45; }
+/* Árvore e cortina de Natal no botão (components/XmasArt.tsx): luzes acendem em sequência, neve 2 s ao ligar */
+.pn-key.xm { overflow: hidden; }
+.pn-key.xm b, .pn-key.xm > span:not(.xm-art):not(.xm-snow) { padding-right: 46px; }
+.pn-key .xm-art { position: absolute; right: 12px; bottom: 20px; height: clamp(34px, calc(100% - 52px), 170px); aspect-ratio: 60 / 72; pointer-events: none; opacity: 1; font-size: 0; }
+.xm-art svg { width: 100%; height: 100%; overflow: visible; }
+.xm-leaf { fill: rgba(20, 83, 45, 0.35); stroke: rgba(134, 239, 172, 0.25); stroke-width: 1; stroke-linejoin: round; transition: fill 0.8s; }
+.on .xm-leaf { fill: rgba(22, 101, 52, 0.55); }
+.xm-wood { fill: #3f2d1f; }
+.xm-wire { fill: none; stroke: rgba(148, 163, 184, 0.28); stroke-width: 0.8; }
+.xl .xb { fill: #334155; transition: fill 0.25s ease calc(var(--r) * 45ms); }
+.xl .xh { fill: var(--c); opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(0.4); transition: opacity 0.25s ease calc(var(--r) * 45ms), transform 0.25s ease calc(var(--r) * 45ms); }
+.on .xl .xb { fill: var(--c); transition-delay: calc(var(--d) * 70ms); }
+.on .xl .xh { opacity: 0.35; transform: scale(1); transition-delay: calc(var(--d) * 70ms); }
+.xm-star path { fill: #475569; transition: fill 0.6s ease calc(var(--n) * 45ms + 150ms); }
+.xm-star .xh { fill: #fde68a; opacity: 0; transition: opacity 0.7s ease calc(var(--n) * 45ms + 150ms); }
+.on .xm-star path { fill: #fde68a; transition-delay: calc(var(--n) * 70ms); }
+.on .xm-star .xh { opacity: 0.45; transition-delay: calc(var(--n) * 70ms); }
+.xm-art.just-on .xm-star { transform-box: fill-box; transform-origin: center; animation: xm-pop 0.6s ease-out calc(var(--n) * 70ms) both; }
+@keyframes xm-pop { 0% { transform: scale(1); } 45% { transform: scale(1.6) rotate(18deg); } 100% { transform: scale(1); } }
+.xm-curtain .xl .xb, .xm-curtain .xl .xh { transition-delay: calc(var(--rk) * 80ms + var(--s) * 25ms); }
+.on .xm-curtain .xl .xb, .on .xm-curtain .xl .xh { transition-delay: calc(var(--s) * 90ms + var(--k) * 110ms); }
+.pn-key.xm.on { border-color: rgba(252, 211, 77, 0.4); text-shadow: 0 0 14px rgba(252, 211, 77, 0.35); box-shadow: inset 0 -34px 44px -30px rgba(248, 113, 113, 0.18), inset 0 34px 44px -34px rgba(74, 222, 128, 0.14); }
+.pn-key.xm.on > i { background: #fcd34d; box-shadow: 0 0 12px 3px rgba(252, 211, 77, 0.7); }
+.pn-key .xm-snow { position: absolute; inset: 0; pointer-events: none; opacity: 1; }
+.xm-snow em { position: absolute; top: -6px; left: var(--x); width: var(--sz); height: var(--sz); border-radius: 50%; background: #f8fafc; box-shadow: 0 0 4px rgba(255, 255, 255, 0.8); opacity: 0; animation: xm-fall var(--du) ease-in var(--dl) both; }
+@keyframes xm-fall { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 0.95; } 100% { opacity: 0; transform: translate(var(--dx), 170px); } }
+html.calm-motion .xm-star { animation: none !important; }
+html.calm-motion .xm-snow { display: none; }
+html.calm-motion .xl .xb, html.calm-motion .xl .xh, html.calm-motion .xm-star * { transition-delay: 0s !important; }
+@media (prefers-reduced-motion: reduce) { .xm-snow { display: none; } .xm-star { animation: none !important; } }
 .pn-empty { grid-column: 1 / -1; color: rgba(224, 242, 254, 0.5); font-size: 14px; }
 /* Telinha */
 .pn-screen { border-left: 1px solid rgba(125, 211, 252, 0.1); padding-left: 24px; }
