@@ -116,8 +116,14 @@ export async function session(mac, { verbose = false } = {}) {
       }
     }
     if (!connected) throw new Error(`Não consegui conectar no adaptador (${lastErr}). Feche apps de OBD2 no celular, deixe a chave girada e tente de novo. Se o sinal estiver fraco, o servidor está longe demais do carro.`);
-    for (let i = 0; i < 20 && !(await devProps.Get('org.bluez.Device1', 'ServicesResolved')).value; i++) await sleep(500);
+    let resolved = false;
+    for (let i = 0; i < 20 && !resolved; i++) {
+      resolved = !!(await devProps.Get('org.bluez.Device1', 'ServicesResolved').catch(() => ({ value: false }))).value;
+      if (!resolved) await sleep(500);
+    }
     const ch = pickChannels(await objects(bus), dev.path);
+    // sem os canais = a ligação caiu antes de o adaptador mostrar o que tem (sinal fraco): vale recomeçar
+    if (!resolved || !ch.all.length) throw new Error('A conexão caiu antes de o adaptador mostrar os canais.');
     if (verbose) {
       log(`✓ Conectado em ${name} (${address})`);
       log(`  canais: ${ch.all.map((c) => `${c.uuid} [${c.flags.join(',')}]`).join(' · ') || 'nenhum'}`);
