@@ -74,8 +74,13 @@ function pickChannels(objs, devPath) {
     .filter((c) => !/^2a[0-9a-f]{2}$/.test(c.uuid));
   const rank = (c, want) => (want.includes(c.uuid) ? 0 : 1);
   const notify = chars.filter((c) => c.flags.includes('notify') || c.flags.includes('indicate')).sort((a, b) => rank(a, ['fff1', 'ffe1']) - rank(b, ['fff1', 'ffe1']))[0];
-  const write = chars.filter((c) => c.flags.includes('write') || c.flags.includes('write-without-response')).sort((a, b) => rank(a, ['fff2', 'ffe1']) - rank(b, ['fff2', 'ffe1']))[0];
-  return { notify, write, all: chars };
+  // Onde mandar: tenta na ordem (fff2, ffe1, fff1…), primeiro sem confirmação (é o que as cópias aceitam melhor)
+  const writes = chars
+    .filter((c) => c.flags.includes('write') || c.flags.includes('write-without-response'))
+    .sort((a, b) => rank(a, ['fff2', 'ffe1', 'fff1']) - rank(b, ['fff2', 'ffe1', 'fff1']) || ['fff2', 'ffe1', 'fff1'].indexOf(a.uuid) - ['fff2', 'ffe1', 'fff1'].indexOf(b.uuid))
+    .flatMap((c) => [...(c.flags.includes('write-without-response') ? [{ ...c, type: 'command' }] : []), ...(c.flags.includes('write') ? [{ ...c, type: 'request' }] : [])]);
+  const write = writes[0];
+  return { notify, write, writes, all: chars };
 }
 
 export async function session(mac, { verbose = false } = {}) {
@@ -117,23 +122,65 @@ export async function session(mac, { verbose = false } = {}) {
       log(`  canais: ${ch.all.map((c) => `${c.uuid} [${c.flags.join(',')}]`).join(' · ') || 'nenhum'}`);
     }
     if (!ch.notify || !ch.write) throw new Error('O adaptador conectou, mas não achei os canais de conversa. Mande este resultado.');
-    if (verbose) log(`  uso: responde por ${ch.notify.uuid}, recebe por ${ch.write.uuid}`);
-
     const nObj = await bus.getProxyObject(BLUEZ, ch.notify.path);
     const nChar = nObj.getInterface('org.bluez.GattCharacteristic1');
-    const wChar = (await bus.getProxyObject(BLUEZ, ch.write.path)).getInterface('org.bluez.GattCharacteristic1');
-    const writeType = ch.write.flags.includes('write-without-response') && !ch.write.flags.includes('write') ? 'command' : 'request';
     let buf = '';
     nObj.getInterface('org.freedesktop.DBus.Properties').on('PropertiesChanged', (iface, changed) => {
       if (iface === 'org.bluez.GattCharacteristic1' && changed.Value) buf += Buffer.from(changed.Value.value).toString('latin1');
     });
-    await nChar.StartNotify();
+    const errText = (e) => String(e?.text ?? e?.message ?? e);
+    for (let i = 0; ; i++) {
+      try {
+        await nChar.StartNotify();
+        break;
+      } catch (e) {
+        if (verbose) log(`  ligar o canal de resposta (${ch.notify.uuid}) não deu: ${errText(e)}`);
+        if (i === 2) throw new Error(`O adaptador conectou, mas não liga o canal de resposta (${errText(e)}). Mande este resultado.`);
+        await sleep(800);
+      }
+    }
 
+    // Descobre por onde o adaptador aceita os pedidos: manda “ATI” (só pergunta a versão) em cada jeito
+    let wChar = null;
+    let writeType = 'command';
+    const writeRaw = async (cmd) => {
+      const data = Buffer.from(cmd + '\r', 'latin1');
+      for (let i = 0; i < data.length; i += 20) await wChar.WriteValue(data.subarray(i, i + 20), { type: new Variant('s', writeType) });
+    };
+    for (const w of ch.writes) {
+      wChar = (await bus.getProxyObject(BLUEZ, w.path)).getInterface('org.bluez.GattCharacteristic1');
+      writeType = w.type;
+      buf = '';
+      try {
+        await writeRaw('ATI');
+      } catch (e) {
+        if (verbose) log(`  mandar por ${w.uuid} (${w.type === 'command' ? 'sem confirmação' : 'com confirmação'}) não deu: ${errText(e)}`);
+        continue;
+      }
+      const end = Date.now() + 2500;
+      while (Date.now() < end && !buf.includes('>')) await sleep(50);
+      if (buf.includes('>') || buf.trim()) {
+        if (verbose) log(`  uso: responde por ${ch.notify.uuid}, recebe por ${w.uuid} (${w.type === 'command' ? 'sem confirmação' : 'com confirmação'})`);
+        break;
+      }
+      if (verbose) log(`  por ${w.uuid} (${w.type === 'command' ? 'sem confirmação' : 'com confirmação'}): aceitou, mas não respondeu`);
+      wChar = null;
+    }
+    if (!wChar) throw new Error('O adaptador conectou, mas não respondeu por nenhum canal. Mande este resultado.');
+
+    let fails = 0;
     const send = async (cmd, ms = 4000) => {
       if (!elm.SAFE.test(cmd)) throw new Error(`Pedido não permitido: ${cmd}`);
       buf = '';
-      const data = Buffer.from(cmd + '\r', 'latin1');
-      for (let i = 0; i < data.length; i += 20) await wChar.WriteValue(data.subarray(i, i + 20), { type: new Variant('s', writeType) });
+      try {
+        await writeRaw(cmd);
+        fails = 0;
+      } catch (e) {
+        // sinal fraco: um pedido pode falhar sem derrubar a conversa; três seguidos = caiu
+        raw[cmd] = `ERRO: ${errText(e)}`;
+        if (++fails >= 3) throw new Error(`A conexão caiu no meio da conversa (${errText(e)}). O sinal está no limite.`);
+        return '';
+      }
       const end = Date.now() + ms;
       while (Date.now() < end && !buf.includes('>')) await sleep(50);
       const out = buf.replace(new RegExp('^' + cmd + '\\s*', 'i'), '');
