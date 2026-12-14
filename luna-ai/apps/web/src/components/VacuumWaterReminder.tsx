@@ -5,7 +5,7 @@ import { useDevices } from '../stores/devices';
 import { useVacuumShow } from './VacuumCelebration';
 
 /**
- * Lembrete da água do robô: quando completa N limpezas (o servidor conta), aparece uma janela com a
+ * Lembrete da água do robô: a cada N dias (o servidor confere, às 9h), aparece uma janela com a
  * base esvaziando a água suja e enchendo a limpa. “Já troquei” zera a contagem; “Lembrar depois” só fecha
  * (o aviso continua no cartão do robô e no celular, uma vez por dia). Aparece depois da animação de “Casa limpa”.
  */
@@ -156,7 +156,7 @@ export function VacuumWaterReminder() {
 
   if (!show) return null;
   const w = device.vacuum?.water;
-  const every = w?.every ?? 4;
+  const every = w?.every ?? 2;
   const done = async () => {
     const err = await useDevices.getState().vacuumWater(device.entityId, 'done');
     if (err) return;
@@ -176,7 +176,7 @@ export function VacuumWaterReminder() {
         <div style={{ padding: '2px 22px 20px' }}>
           <p style={{ font: '700 19px var(--font-display, Sora, sans-serif)', color: '#fff', margin: 0 }}>Hora de cuidar da água do {device.name}</p>
           <p style={{ font: '500 13.5px Sora, sans-serif', color: 'rgba(255,255,255,.6)', margin: '6px 0 0', lineHeight: 1.45 }}>
-            {every} limpezas desde a última troca. Esvazie e lave o reservatório de <b style={{ color: '#d6b88a' }}>água suja</b> e encha o de <b style={{ color: '#7dd3fc' }}>água limpa</b>.
+            Já faz {every === 1 ? '1 dia' : `${every} dias`} da última troca. Esvazie e lave o reservatório de <b style={{ color: '#d6b88a' }}>água suja</b> e encha o de <b style={{ color: '#7dd3fc' }}>água limpa</b>.
           </p>
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
             <button onClick={() => void done()} style={{ flex: 1.4, padding: 13, borderRadius: 14, background: '#a5f3fc', color: '#07202a', font: '700 15px Inter, sans-serif', border: 0 }}>

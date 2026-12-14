@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeviceDto, VacuumInfo } from '@luna/shared';
-import { useVacuumShow } from './VacuumCelebration';
+import { SETTLE_MS, useVacuumShow } from './VacuumCelebration';
 
 const robot = (phase: VacuumInfo['phase'], entityId = 'vacuum.robo_xiaomi', name = 'Robô Xiaomi', totalCount?: number): DeviceDto =>
   ({
@@ -12,6 +12,7 @@ const robot = (phase: VacuumInfo['phase'], entityId = 'vacuum.robo_xiaomi', name
 const xiaomi = (phase: VacuumInfo['phase'], total: number) => robot(phase, 'vacuum.robo_xiaomi', 'Robô Xiaomi', total);
 
 describe('animação do aspirador', () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => useVacuumShow.setState({ queue: [], last: {}, total: {}, running: {}, dockedAt: {} }));
 
   it('mostra “começou” ao sair da base e “terminou” ao voltar para ela', () => {
@@ -65,5 +66,26 @@ describe('animação do aspirador', () => {
     s.done();
     s.observe(xiaomi('cleaning', 51)); // nova limpeza
     expect(modes()).toEqual(['start']);
+  });
+
+  it('robô com contador que não sobe: “Casa limpa” depois de 10 min parado na base', () => {
+    vi.useFakeTimers();
+    const s = useVacuumShow.getState();
+    const modes = () => useVacuumShow.getState().queue.map((q) => q.mode);
+    s.seed([xiaomi('docked', 84)]);
+    s.observe(xiaomi('cleaning', 84));
+    s.observe(xiaomi('docked', 84)); // lavando o pano
+    vi.advanceTimersByTime(4 * 60_000);
+    s.observe(xiaomi('cleaning', 84));
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(modes()).toEqual(['start']);
+    s.observe(xiaomi('returning', 84));
+    s.observe(xiaomi('docked', 84));
+    vi.advanceTimersByTime(SETTLE_MS - 1000);
+    expect(modes()).toEqual(['start']);
+    vi.advanceTimersByTime(2000);
+    expect(modes()).toEqual(['start', 'end']);
+    s.observe(xiaomi('docked', 85)); // contador sobe depois: não repete
+    expect(modes()).toEqual(['start', 'end']);
   });
 });

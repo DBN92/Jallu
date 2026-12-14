@@ -13,6 +13,16 @@ import { useDevices } from '../stores/devices';
 const card: CSSProperties = { background: 'var(--card, rgba(8,24,36,.78))', border: '1px solid var(--line, rgba(0,229,255,.18))', borderRadius: 'var(--card-r, 24px)', padding: 16 };
 const label = 'm-label text-[11.5px] tracking-[0.12em] uppercase opacity-70';
 
+/** “quarta, 16/12 às 9h” (hoje / amanhã quando for o caso) */
+const nextLabel = (day: string) => {
+  const d = new Date(`${day}T12:00:00`);
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const diff = Math.round((d.getTime() - today.getTime()) / 86_400_000);
+  const when = diff === 0 ? 'hoje' : diff === 1 ? 'amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  return `${when} às 9h`;
+};
+
 const duration = (min: number) => {
   const h = Math.floor(min / 60);
   const m = Math.round(min % 60);
@@ -238,9 +248,9 @@ export default function VacuumPage() {
             'Troca da água',
             <>
               <div className="mb-2 flex items-baseline justify-between gap-3 text-[13.5px]">
-                <span>{v.water.due ? 'Hora de esvaziar a água suja e encher a limpa' : 'Limpezas desde a última troca'}</span>
+                <span>{v.water.due ? 'Hora de esvaziar a água suja e encher a limpa' : `Próxima troca: ${nextLabel(v.water.nextDay)}`}</span>
                 <span className="m-muted shrink-0 opacity-70">
-                  {v.water.count} de {v.water.every}
+                  {v.water.count} de {v.water.every} {v.water.every === 1 ? 'dia' : 'dias'}
                 </span>
               </div>
               <span className="mb-4 block h-[7px] overflow-hidden rounded bg-white/10">
@@ -251,10 +261,10 @@ export default function VacuumPage() {
               </span>
               <p className={`${label} mb-2`}>Avisar a cada</p>
               <Chips
-                options={[2, 3, 4, 5, 6, 8, 10].map((n) => ({ value: String(n), label: String(n) }))}
+                options={[1, 2, 3, 4, 5, 7].map((n) => ({ value: String(n), label: n === 1 ? '1 dia' : `${n} dias` }))}
                 value={String(v.water.every)}
                 busy={busy}
-                onPick={(val) => void vacuumWater(entityId, Number(val)).then((err) => setMsg(err ? { text: err, ok: false } : { text: `Aviso a cada ${val} limpezas.`, ok: true }))}
+                onPick={(val) => void vacuumWater(entityId, Number(val)).then((err) => setMsg(err ? { text: err, ok: false } : { text: `Aviso a cada ${val === '1' ? 'dia' : `${val} dias`}.`, ok: true }))}
               />
               <button
                 className="m-chip mt-4 w-full justify-center"

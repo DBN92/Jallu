@@ -53,7 +53,7 @@ export async function deviceRoutes(app: FastifyInstance) {
   });
   app.put('/api/devices/:entityId/vacuum/water', { preHandler: requireAuth }, async (req) => {
     const id = params.parse(req.params).entityId;
-    const { every } = z.object({ every: z.number().int().min(2).max(10) }).parse(req.body);
+    const { every } = z.object({ every: z.number().int().min(1).max(7) }).parse(req.body);
     await devices.get(id);
     await vacuumWater.setEvery(id, every);
     return devices.get(id);

@@ -77,14 +77,18 @@ export interface VacuumInfo {
   photo: number | null;
   /** Opções extras que a integração do robô oferece (ex.: Xiaomi Home) */
   extras: VacuumExtras | null;
-  /** Lembrete da água: limpezas desde a última troca do reservatório */
+  /** Lembrete da água: dias desde a última troca do reservatório */
   water?: VacuumWater | null;
 }
 
-/** A cada `every` limpezas completas, esvaziar a água suja e encher a limpa. */
+/** A cada `every` dias desde a última troca, esvaziar a água suja e encher a limpa. */
 export interface VacuumWater {
+  /** Dias desde a última troca (no máximo `every`) */
   count: number;
+  /** A cada quantos dias trocar */
   every: number;
+  /** Dia da próxima troca (AAAA-MM-DD, fuso da casa; o aviso sai às 9h) */
+  nextDay: string;
   /** Já passou da hora de trocar (até alguém marcar “Já troquei”) */
   due: boolean;
   dueSince: string | null;

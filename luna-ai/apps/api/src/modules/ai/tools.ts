@@ -99,7 +99,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {
     name: 'vacuum_water',
     description:
-      'Água do aspirador robô (reservatórios de água suja e limpa): status = quantas limpezas faltam para trocar; done = o usuário disse que já esvaziou a água suja e encheu a limpa (zera a contagem). Use para “já troquei a água do robô” e “quando troco a água do aspirador?”.',
+      'Água do aspirador robô (reservatórios de água suja e limpa), trocada a cada N dias: status = quando é a próxima troca; done = o usuário disse que já esvaziou a água suja e encheu a limpa (recomeça a contagem de dias). Use para “já troquei a água do robô” e “quando troco a água do aspirador?”.',
     parameters: {
       type: 'object',
       properties: {
@@ -427,10 +427,10 @@ export class ToolExecutor {
         }
         if (str(args.action) === 'done') {
           const w = await this.water.reset(target.entityId);
-          return { output: { ok: true, aspirador: target.name, contagem_zerada: true, avisa_a_cada: w.every }, action: { tool: name, ok: true, summary: `${target.name}: água trocada`, entityIds: [target.entityId] } };
+          return { output: { ok: true, aspirador: target.name, proxima_troca: w.nextDay, a_cada_dias: w.every }, action: { tool: name, ok: true, summary: `${target.name}: água trocada`, entityIds: [target.entityId] } };
         }
         const w = this.water.info(target.entityId);
-        return { output: { ok: true, aspirador: target.name, limpezas_desde_a_troca: w.count, avisa_a_cada: w.every, faltam: Math.max(0, w.every - w.count), hora_de_trocar: w.due } };
+        return { output: { ok: true, aspirador: target.name, dias_desde_a_troca: w.count, a_cada_dias: w.every, proxima_troca: w.nextDay, hora_de_trocar: w.due } };
       }
       case 'control_all_lights': {
         const action = str(args.action) === 'turn_on' ? 'turn_on' : 'turn_off';

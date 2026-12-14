@@ -20,6 +20,12 @@ const IDLE_PHASES = new Set<VacuumInfo['phase']>(['docked', 'idle', 'returning',
 const WORKING_PHASES = new Set<VacuumInfo['phase']>(['cleaning', 'paused', 'returning']);
 /** Voltou a limpar até esse tempo depois de parar na base = continuação (lavou o pano, recarregou) */
 export const RESUME_MS = 45 * 60_000;
+/**
+ * Robô com contador que não sobe (acontece com alguns Xiaomi): parado na base por esse tempo sem voltar
+ * a limpar = terminou. Lavar o pano no meio da limpeza leva poucos minutos.
+ */
+export const SETTLE_MS = 10 * 60_000;
+const settleTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const totalOf = (d: DeviceDto) => {
   const t = d.vacuum?.extras?.stats.totalCount;
@@ -79,17 +85,32 @@ export const useVacuumShow = create<ShowState>((set, get) => ({
     const before = st.total[id];
     set((s) => ({ total: { ...s.total, [id]: total } }));
     if (before !== undefined && total > before) {
+      clearTimeout(settleTimers.get(id));
+      const wasRunning = st.running[id] !== false;
       set((s) => ({ running: { ...s.running, [id]: false } }));
-      show('end');
+      if (wasRunning) show('end');
       return;
     }
     if (!prev || prev === now) return;
     if (now === 'cleaning' && IDLE_PHASES.has(prev)) {
+      clearTimeout(settleTimers.get(id));
       const resumed = st.running[id] && st.dockedAt[id] !== undefined && Date.now() - st.dockedAt[id] < RESUME_MS;
       set((s) => ({ running: { ...s.running, [id]: true } }));
       if (!resumed) show('start');
     } else if ((now === 'docked' || now === 'idle') && WORKING_PHASES.has(prev)) {
-      set((s) => ({ dockedAt: { ...s.dockedAt, [id]: Date.now() } }));
+      const at = Date.now();
+      set((s) => ({ dockedAt: { ...s.dockedAt, [id]: at } }));
+      clearTimeout(settleTimers.get(id));
+      settleTimers.set(
+        id,
+        setTimeout(() => {
+          const cur = get();
+          const phase = cur.last[id];
+          if (cur.dockedAt[id] !== at || !cur.running[id] || !(phase === 'docked' || phase === 'idle')) return;
+          set((s) => ({ running: { ...s.running, [id]: false } }));
+          show('end');
+        }, SETTLE_MS),
+      );
     }
   },
   done: () => set((s) => ({ queue: s.queue.slice(1) })),
