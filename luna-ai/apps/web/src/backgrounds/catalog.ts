@@ -2,7 +2,7 @@
  * Fundos animados da tela inicial (tema Painel). Catálogo leve: os desenhos ficam em engines.ts,
  * carregado só quando algum fundo está ligado.
  */
-export type LiveBgId = 'aurora' | 'nebulosa' | 'tempestade' | 'liquida' | 'constelacao' | 'oceano';
+export type LiveBgId = 'aurora' | 'nebulosa' | 'tempestade' | 'liquida' | 'constelacao' | 'oceano' | 'natal';
 export type LiveBgChoice = 'off' | 'auto' | LiveBgId;
 export type LiveBgStrength = 'suave' | 'forte';
 
@@ -13,6 +13,7 @@ export const LIVE_BGS: { id: LiveBgId; name: string; hint: string }[] = [
   { id: 'liquida', name: 'Luz líquida', hint: 'bolhas de luz que seguem o dedo' },
   { id: 'constelacao', name: 'Constelação', hint: 'pontos ligados que fogem do dedo' },
   { id: 'oceano', name: 'Oceano', hint: 'ondas de cor subindo' },
+  { id: 'natal', name: 'Natal', hint: 'pisca-pisca, luzes coloridas e neve' },
 ];
 
 export const isLiveBgChoice = (v: unknown): v is LiveBgChoice => v === 'off' || v === 'auto' || LIVE_BGS.some((b) => b.id === v);
