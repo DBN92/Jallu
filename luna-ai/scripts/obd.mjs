@@ -18,7 +18,11 @@ async function objects(bus) {
 }
 const val = (props, k) => props?.[k]?.value;
 
-/** Acha o adaptador: pelo MAC, ou pelo nome (OBDII, ELM327…). Procura por até 20 s se ainda não conhece. */
+/**
+ * Acha o adaptador: pelo MAC, ou pelo nome (OBDII, ELM327…). Sempre procura de novo (até 20 s) e só volta
+ * quando o adaptador está anunciando AGORA (tem sinal/RSSI): conectar num endereço antigo guardado pelo
+ * BlueZ dá “le-connection-abort-by-local”.
+ */
 async function findDevice(bus, mac) {
   const match = (objs) =>
     Object.entries(objs).find(([, ifs]) => {
@@ -27,29 +31,35 @@ async function findDevice(bus, mac) {
       return mac ? String(val(d, 'Address')).toUpperCase() === mac.toUpperCase() : NAME_RE.test(String(val(d, 'Name') ?? val(d, 'Alias') ?? ''));
     });
   let objs = await objects(bus);
-  let hit = match(objs);
-  if (hit) return { path: hit[0], props: hit[1]['org.bluez.Device1'] };
   const adapterPath = Object.keys(objs).find((p) => objs[p]['org.bluez.Adapter1']);
   if (!adapterPath) throw new Error('O servidor não tem placa Bluetooth ligada.');
   const adapter = (await bus.getProxyObject(BLUEZ, adapterPath)).getInterface('org.bluez.Adapter1');
+  const known = match(objs);
+  if (known && val(known[1]['org.bluez.Device1'], 'Connected')) return { path: known[0], props: known[1]['org.bluez.Device1'], adapter, rssi: null };
   try {
-    await adapter.SetDiscoveryFilter({ Transport: new Variant('s', 'le') });
+    await adapter.SetDiscoveryFilter({ Transport: new Variant('s', 'le'), DuplicateData: new Variant('b', true) });
   } catch {
     /* filtro é só ajuda */
   }
   log('Procurando o adaptador (até 20 s)…');
   await adapter.StartDiscovery().catch(() => undefined);
+  let hit = null;
   try {
-    for (let i = 0; i < 20 && !hit; i++) {
-      await sleep(1000);
+    for (let i = 0; i < 40 && !hit; i++) {
+      await sleep(500);
       objs = await objects(bus);
-      hit = match(objs);
+      const m = match(objs);
+      if (m && val(m[1]['org.bluez.Device1'], 'RSSI') != null) hit = m;
     }
   } finally {
     await adapter.StopDiscovery().catch(() => undefined);
   }
-  if (!hit) throw new Error('Não achei o adaptador. Ele está plugado e com a luz acesa? Alguns desligam com o carro parado: gire a chave.');
-  return { path: hit[0], props: hit[1]['org.bluez.Device1'] };
+  if (!hit) {
+    if (known) throw new Error('O adaptador não está anunciando agora. Confira a luz dele, gire a chave e feche qualquer app de OBD2 no celular (ele só conversa com um aparelho por vez).');
+    throw new Error('Não achei o adaptador. Ele está plugado e com a luz acesa? Alguns desligam com o carro parado: gire a chave.');
+  }
+  const d = hit[1]['org.bluez.Device1'];
+  return { path: hit[0], props: d, adapter, rssi: val(d, 'RSSI') };
 }
 
 /** Os dois “canos” do adaptador: um para mandar (write) e outro por onde ele responde (notify) */
@@ -72,22 +82,34 @@ export async function session(mac, { verbose = false } = {}) {
   const bus = dbus.systemBus();
   const raw = {};
   try {
-    const dev = await findDevice(bus, mac);
+    let dev = await findDevice(bus, mac);
     const name = val(dev.props, 'Name') ?? val(dev.props, 'Alias') ?? '?';
     const address = val(dev.props, 'Address');
-    const devObj = await bus.getProxyObject(BLUEZ, dev.path);
-    const device = devObj.getInterface('org.bluez.Device1');
-    const devProps = devObj.getInterface('org.freedesktop.DBus.Properties');
+    if (verbose && dev.rssi != null) log(`Achei ${name} · sinal ${dev.rssi} dBm${dev.rssi < -88 ? ' (fraco: o servidor está longe do carro)' : ''}`);
+    let devObj = await bus.getProxyObject(BLUEZ, dev.path);
+    let device = devObj.getInterface('org.bluez.Device1');
+    let devProps = devObj.getInterface('org.freedesktop.DBus.Properties');
     let connected = (await devProps.Get('org.bluez.Device1', 'Connected')).value;
-    for (let i = 0; !connected && i < 3; i++) {
+    let lastErr = '';
+    for (let i = 0; !connected && i < 4; i++) {
       try {
+        if (verbose) log(`Conectando (tentativa ${i + 1} de 4)…`);
         await device.Connect();
         connected = true;
       } catch (e) {
-        if (i === 2) throw new Error(`Não consegui conectar no adaptador: ${e.message ?? e}`);
-        await sleep(1500);
+        lastErr = String(e?.text ?? e?.message ?? e);
+        if (verbose) log(`  não deu: ${lastErr}`);
+        if (i === 3) break;
+        // Na 3ª tentativa: esquece o registro antigo desse adaptador (nunca foi pareado) e procura do zero
+        if (i === 1 && !val(dev.props, 'Paired')) await dev.adapter.RemoveDevice(dev.path).catch(() => undefined);
+        await sleep(1000);
+        dev = await findDevice(bus, address);
+        devObj = await bus.getProxyObject(BLUEZ, dev.path);
+        device = devObj.getInterface('org.bluez.Device1');
+        devProps = devObj.getInterface('org.freedesktop.DBus.Properties');
       }
     }
+    if (!connected) throw new Error(`Não consegui conectar no adaptador (${lastErr}). Feche apps de OBD2 no celular, deixe a chave girada e tente de novo. Se o sinal estiver fraco, o servidor está longe demais do carro.`);
     for (let i = 0; i < 20 && !(await devProps.Get('org.bluez.Device1', 'ServicesResolved')).value; i++) await sleep(500);
     const ch = pickChannels(await objects(bus), dev.path);
     if (verbose) {
