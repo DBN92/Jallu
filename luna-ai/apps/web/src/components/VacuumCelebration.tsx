@@ -18,11 +18,23 @@ interface Show {
 /** Fases que contam como “estava parado” (sair delas para limpando = começou). Pausado → limpando é só continuar. */
 const IDLE_PHASES = new Set<VacuumInfo['phase']>(['docked', 'idle', 'returning', 'error', 'unknown']);
 const WORKING_PHASES = new Set<VacuumInfo['phase']>(['cleaning', 'paused', 'returning']);
+/** Voltou a limpar até esse tempo depois de parar na base = continuação (lavou o pano, recarregou) */
+export const RESUME_MS = 45 * 60_000;
+
+const totalOf = (d: DeviceDto) => {
+  const t = d.vacuum?.extras?.stats.totalCount;
+  return typeof t === 'number' && Number.isFinite(t) ? t : null;
+};
 
 interface ShowState {
   queue: Show[];
   /** Última fase vista em tempo real (separada da lista, que muda antes pela resposta do botão) */
   last: Record<string, VacuumInfo['phase']>;
+  /** Contador de limpezas do próprio robô (quando a integração informa): só sobe quando a limpeza termina */
+  total: Record<string, number>;
+  /** Limpeza em andamento (começou e o contador ainda não subiu) e quando parou na base */
+  running: Record<string, boolean>;
+  dockedAt: Record<string, number>;
   seed: (devices: DeviceDto[]) => void;
   observe: (d: DeviceDto) => void;
   done: () => void;
@@ -32,23 +44,53 @@ let seq = 0;
 export const useVacuumShow = create<ShowState>((set, get) => ({
   queue: [],
   last: {},
+  total: {},
+  running: {},
+  dockedAt: {},
   seed: (devices) =>
     set((s) => ({
       last: { ...s.last, ...Object.fromEntries(devices.filter((d) => d.vacuum).map((d) => [d.entityId, d.vacuum!.phase])) },
+      total: { ...s.total, ...Object.fromEntries(devices.flatMap((d) => (totalOf(d) === null ? [] : [[d.entityId, totalOf(d)!]]))) },
     })),
   /** Chamado a cada atualização em tempo real do Home Assistant. */
   observe: (d) => {
     if (!d.vacuum) return;
-    const prev = get().last[d.entityId];
+    const id = d.entityId;
+    const st = get();
+    const prev = st.last[id];
     const now = d.vacuum.phase;
-    set((s) => ({ last: { ...s.last, [d.entityId]: now } }));
+    const total = totalOf(d);
+    const show = (mode: Mode) => {
+      const item: Show = { id: ++seq, mode, name: d.name, battery: d.vacuum!.battery, fan: d.vacuum!.fanSpeed, photo: robotPhotoUrl(d) };
+      set((s) => ({ queue: [...s.queue.filter((q) => !(q.name === item.name && q.mode === item.mode)), item].slice(-3) }));
+    };
+    set((s) => ({ last: { ...s.last, [id]: now } }));
+
+    if (total === null) {
+      // Robô sem contador: começa ao sair da base, termina ao voltar para ela
+      if (!prev || prev === now) return;
+      if (now === 'cleaning' && IDLE_PHASES.has(prev)) show('start');
+      else if (now === 'docked' && WORKING_PHASES.has(prev)) show('end');
+      return;
+    }
+
+    // Robô com contador (Xiaomi Home): volta à base no meio para lavar o pano ou recarregar.
+    // “Casa limpa” só quando o contador sobe; voltar a limpar logo depois não é um novo começo.
+    const before = st.total[id];
+    set((s) => ({ total: { ...s.total, [id]: total } }));
+    if (before !== undefined && total > before) {
+      set((s) => ({ running: { ...s.running, [id]: false } }));
+      show('end');
+      return;
+    }
     if (!prev || prev === now) return;
-    let mode: Mode | null = null;
-    if (now === 'cleaning' && IDLE_PHASES.has(prev)) mode = 'start';
-    else if (now === 'docked' && WORKING_PHASES.has(prev)) mode = 'end';
-    if (!mode) return;
-    const show: Show = { id: ++seq, mode, name: d.name, battery: d.vacuum.battery, fan: d.vacuum.fanSpeed, photo: robotPhotoUrl(d) };
-    set((s) => ({ queue: [...s.queue.filter((q) => !(q.name === show.name && q.mode === show.mode)), show].slice(-3) }));
+    if (now === 'cleaning' && IDLE_PHASES.has(prev)) {
+      const resumed = st.running[id] && st.dockedAt[id] !== undefined && Date.now() - st.dockedAt[id] < RESUME_MS;
+      set((s) => ({ running: { ...s.running, [id]: true } }));
+      if (!resumed) show('start');
+    } else if ((now === 'docked' || now === 'idle') && WORKING_PHASES.has(prev)) {
+      set((s) => ({ dockedAt: { ...s.dockedAt, [id]: Date.now() } }));
+    }
   },
   done: () => set((s) => ({ queue: s.queue.slice(1) })),
 }));
