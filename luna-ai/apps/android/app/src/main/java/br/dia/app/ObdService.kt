@@ -31,8 +31,10 @@ import java.util.UUID
 
 /**
  * Ponte do carro: a cada N minutos procura o adaptador OBD2 (Bluetooth LE), conversa só para LER
- * (bateria; com a ignição ligada, luz de defeito, códigos, motor, km), solta o adaptador e manda as
+ * (bateria; com a ignição ligada, luz de defeito, códigos, motor, tanque, km), solta o adaptador e manda as
  * respostas cruas para a Luna (/api/car/obd, com o token do tablet). Quem entende as respostas é o servidor.
+ * Entre uma leitura e outra, espia a cada minuto se o adaptador está por perto (sem conectar): se ele some e
+ * volta (chegada ou partida), lê na hora; com o motor ligado, lê de minuto em minuto (ver ObdPace).
  */
 class ObdService : Service() {
     companion object {
@@ -81,6 +83,11 @@ class ObdService : Service() {
     private lateinit var prefs: Prefs
     private var busy = false
     private val tick = Runnable { runOnce() }
+    private val peek = Runnable { peekOnce() }
+    /** Desde quando o adaptador sumiu (0 = está por perto) */
+    private var absentSince = 0L
+    /** Desde quando está lendo de minuto em minuto (0 = ritmo normal) */
+    private var fastSince = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -100,6 +107,7 @@ class ObdService : Service() {
         thread = HandlerThread("luna-carro").also { it.start() }
         handler = Handler(thread!!.looper)
         schedule(20_000)
+        schedulePeek(ObdPace.PEEK_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -123,6 +131,31 @@ class ObdService : Service() {
         h.postDelayed(tick, delay)
     }
 
+    private fun schedulePeek(delay: Long) {
+        val h = handler ?: return
+        h.removeCallbacks(peek)
+        h.postDelayed(peek, delay)
+    }
+
+    /** Espiada leve: só procura o adaptador. Se ele voltou depois de sumir, lê agora. */
+    private fun peekOnce() {
+        val now = System.currentTimeMillis()
+        if (busy || !bleOn(this) || !ObdPace.peekUseful(next, now)) { schedulePeek(ObdPace.PEEK_MS); return }
+        val wl = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "luna:carro-espia")
+        wl.acquire(30_000L)
+        val found = try { scan(ObdPace.PEEK_SCAN_MS) != null } catch (_: Exception) { null } finally { if (wl.isHeld) wl.release() }
+        when (found) {
+            true -> if (ObdPace.arrived(absentSince, System.currentTimeMillis())) {
+                AppDiag.log("carro: adaptador voltou, lendo agora")
+                absentSince = 0
+                schedule(0)
+            } else absentSince = 0
+            false -> if (absentSince == 0L) absentSince = System.currentTimeMillis()
+            null -> {}
+        }
+        schedulePeek(ObdPace.PEEK_MS)
+    }
+
     private fun runOnce() {
         if (busy) return
         busy = true
@@ -141,7 +174,11 @@ class ObdService : Service() {
         prefs.obdLast = result.toString()
         AppDiag.log("carro: ${result.optString("msg")}")
         state = "esperando"
-        schedule(prefs.obdEvery.coerceIn(5, 60) * 60_000L)
+        val now = System.currentTimeMillis()
+        if (result.has("name")) absentSince = 0 else if (result.optString("msg") == "Carro fora de alcance" && absentSince == 0L) absentSince = now
+        val running = result.optBoolean("ok") && ObdPace.running(result.optDouble("volts").takeIf { !it.isNaN() }, result.optBoolean("ecu"))
+        fastSince = if (!running) 0L else if (fastSince == 0L) now else fastSince
+        schedule(ObdPace.nextFull(running, fastSince, now, prefs.obdEvery))
     }
 
     // ---------------- Bluetooth ----------------
@@ -178,7 +215,7 @@ class ObdService : Service() {
 
     /** Procura o adaptador anunciando agora (até 12 s): pelo endereço guardado ou pelo nome */
     @SuppressLint("MissingPermission")
-    private fun scan(): Pair<BluetoothDevice, Int>? {
+    private fun scan(maxMs: Long = 12_000): Pair<BluetoothDevice, Int>? {
         val scanner = getSystemService(BluetoothManager::class.java).adapter.bluetoothLeScanner ?: throw Exception("Bluetooth do tablet desligado")
         var hit: Pair<BluetoothDevice, Int>? = null
         val mac = prefs.obdMac
@@ -192,7 +229,7 @@ class ObdService : Service() {
         scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
         try {
             // achou pelo endereço guardado: não precisa esperar o resto
-            waitFor(12_000) { hit != null && (mac.isBlank() || hit!!.first.address.equals(mac, true)) }
+            waitFor(maxMs) { hit != null && (mac.isBlank() || hit!!.first.address.equals(mac, true)) }
             if (hit == null) waitFor(500) { false }
         } finally {
             try { scanner.stopScan(cb) } catch (_: Exception) {}
@@ -223,10 +260,11 @@ class ObdService : Service() {
                 if (answers == null) { lastErr = "não respondeu"; continue }
                 state = "enviando"
                 val battery = firstVoltage(answers)
+                val volts = maxVoltage(answers)
                 val ecu = (0 until answers.length()).any { answers.getJSONObject(it).let { a -> a.getString("cmd") == "0100" && ObdProto.ecuAnswered(a.getString("out")) } }
                 val sent = post(answers, name, rssi)
                 return JSONObject().put("ok", sent == null).put("msg", sent ?: if (ecu) "Leitura completa" else "Bateria lida")
-                    .put("name", name).put("rssi", rssi).put("battery", battery ?: JSONObject.NULL).put("ecu", ecu)
+                    .put("name", name).put("rssi", rssi).put("battery", battery ?: JSONObject.NULL).put("volts", volts ?: JSONObject.NULL).put("ecu", ecu)
             } catch (e: Exception) {
                 lastErr = e.message ?: "erro"
             } finally {
@@ -236,6 +274,10 @@ class ObdService : Service() {
         }
         return JSONObject().put("ok", false).put("msg", "Não conectou no adaptador ($lastErr)").put("name", name).put("rssi", rssi)
     }
+
+    /** Maior tensão lida (a do fim, com o alternador carregando, diz se o motor está ligado) */
+    private fun maxVoltage(a: JSONArray): Double? =
+        (0 until a.length()).map { a.getJSONObject(it) }.filter { it.getString("cmd") == "ATRV" }.mapNotNull { ObdProto.voltage(it.getString("out")) }.maxOrNull()
 
     private fun firstVoltage(a: JSONArray): Double? {
         for (i in 0 until a.length()) { val o = a.getJSONObject(i); if (o.getString("cmd") == "ATRV") return ObdProto.voltage(o.getString("out")) }

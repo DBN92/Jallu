@@ -42,3 +42,30 @@ object ObdProto {
     /** Tira o eco do pedido do começo da resposta */
     fun clean(cmd: String, raw: String) = raw.replace(Regex("^" + Regex.escape(cmd) + "\\s*", RegexOption.IGNORE_CASE), "").trim()
 }
+
+/**
+ * Ritmo da ponte: o tanque só aparece com o motor ligado, que na garagem dura pouco (chegada e saída).
+ * Uma espiada leve (só procura o adaptador, sem conectar) a cada minuto: se ele some e volta, é chegada
+ * ou partida — lê na hora. Com o motor ligado, lê de minuto em minuto (até 30 min seguidos).
+ */
+object ObdPace {
+    const val PEEK_MS = 60_000L
+    const val PEEK_SCAN_MS = 6_000L
+    const val AWAY_MS = 3 * 60_000L
+    const val FAST_MS = 60_000L
+    const val FAST_MAX_MS = 30 * 60_000L
+    const val RUNNING_V = 13.2
+
+    /** Alternador carregando (motor ligado) ou o carro respondendo (ignição ligada) */
+    fun running(volts: Double?, ecu: Boolean) = ecu || (volts != null && volts >= RUNNING_V)
+
+    /** O adaptador reapareceu depois de sumir por um tempo */
+    fun arrived(absentSince: Long, now: Long) = absentSince > 0 && now - absentSince >= AWAY_MS
+
+    /** Espera até a próxima leitura completa */
+    fun nextFull(running: Boolean, fastSince: Long, now: Long, everyMin: Int): Long =
+        if (running && (fastSince <= 0 || now - fastSince < FAST_MAX_MS)) FAST_MS else everyMin.coerceIn(5, 60) * 60_000L
+
+    /** Não vale espiar se a leitura completa já vem logo */
+    fun peekUseful(nextFullAt: Long, now: Long) = nextFullAt - now > PEEK_MS + 30_000L
+}

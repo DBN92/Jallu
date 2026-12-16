@@ -36,4 +36,25 @@ class ObdProtoTest {
         assertNull(ObdProto.voltage("?\r>"))
         assertEquals("12.6V\r>", ObdProto.clean("ATRV", "ATRV\r12.6V\r>"))
     }
+
+    @Test fun ritmo() {
+        val t = 10_000_000L
+        // motor ligado (alternador) ou carro respondendo: lê de minuto em minuto
+        assertTrue(ObdPace.running(14.1, false))
+        assertTrue(ObdPace.running(null, true))
+        assertFalse(ObdPace.running(12.5, false))
+        assertFalse(ObdPace.running(null, false))
+        assertEquals(60_000L, ObdPace.nextFull(true, t, t + 5 * 60_000L, 10))
+        // ligado há mais de 30 min parado na garagem: volta ao normal
+        assertEquals(10 * 60_000L, ObdPace.nextFull(true, t, t + 31 * 60_000L, 10))
+        assertEquals(10 * 60_000L, ObdPace.nextFull(false, 0, t, 10))
+        assertEquals(5 * 60_000L, ObdPace.nextFull(false, 0, t, 1))
+        // sumiu por 3 min ou mais e voltou: chegada; piscada curta não conta
+        assertTrue(ObdPace.arrived(t, t + 3 * 60_000L))
+        assertFalse(ObdPace.arrived(t, t + 60_000L))
+        assertFalse(ObdPace.arrived(0, t))
+        // leitura completa já vem logo: não espia
+        assertFalse(ObdPace.peekUseful(t + 60_000L, t))
+        assertTrue(ObdPace.peekUseful(t + 5 * 60_000L, t))
+    }
 }
