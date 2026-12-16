@@ -25,25 +25,27 @@ describe('cursor no ar', () => {
     expect(toScreen({ x: 0.05, y: 2 })).toEqual({ x: 1, y: 1 });
   });
 
-  it('pinça curta não vale; pinça segurada e solta = toque onde começou', () => {
+  it('pinça simples = toque onde começou; tremida de um quadro não conta', () => {
     const c = new AirCursor();
     let t = 0;
     c.push(hand(camX(0.3), 0.4, false), t);
+    c.push(hand(camX(0.3), 0.4, true), (t += 40));
+    expect(c.push(hand(camX(0.3), 0.4, false), (t += 40)).event).toBeNull(); // 40 ms: tremida
     c.push(hand(camX(0.3), 0.4, true), (t += 60));
-    expect(c.push(hand(camX(0.3), 0.4, false), (t += 200)).event).toBeNull();
-    c.push(hand(camX(0.3), 0.4, true), (t += 60));
-    let ev = null;
-    for (let i = 0; i < 10; i++) {
-      const r = c.push(hand(camX(0.3), 0.4, true), (t += 60));
-      ev = ev ?? r.event;
-      if (i === 9) expect(r.frame.progress).toBe(1);
-    }
-    expect(ev).toBeNull();
+    expect(c.push(hand(camX(0.3), 0.4, true), (t += 60)).event).toBeNull();
     const up = c.push(hand(camX(0.3), 0.4, false), (t += 60)).event;
-    expect(up?.type).toBe('tap');
+    expect(up).toMatchObject({ type: 'tap' });
+    expect(up && Math.abs(up.x - 0.3)).toBeLessThan(0.01);
   });
 
-  it('pinça segurada e arrastada para a direita = ligar, uma vez só', () => {
+  it('pinça demorada e solta no lugar também é toque', () => {
+    const c = new AirCursor();
+    let t = 0;
+    for (let i = 0; i < 15; i++) c.push(hand(camX(0.5), 0.4, true), (t += 60));
+    expect(c.push(hand(camX(0.5), 0.4, false), (t += 60)).event?.type).toBe('tap');
+  });
+
+  it('pinça arrastada para a direita = ligar, uma vez só', () => {
     const c = new AirCursor();
     let t = 0;
     c.push(hand(camX(0.3), 0.4, false), t);

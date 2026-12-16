@@ -49,17 +49,20 @@ const targetAt = (x: number, y: number) =>
 /** Executa o toque ou o arrasto no que estiver embaixo do cursor */
 function act(ev: AirEvent) {
   const el = targetAt(ev.x, ev.y);
+  const key = el?.closest<HTMLElement>('.pn-key');
+  const name = key?.querySelector('b')?.textContent?.trim() || 'Aparelho';
+  const tell = (k: HTMLElement, fallback: string) => setTimeout(() => toast(`${name} ${k.querySelector(':scope > span')?.textContent?.trim() || fallback}`), 700);
   if (ev.type === 'tap') {
-    if (el) el.click();
+    if (!el) return;
+    el.click();
+    if (key) tell(key, key.classList.contains('on') ? 'desligado' : 'ligado');
     return;
   }
-  const key = el?.closest<HTMLElement>('.pn-key');
   if (!key) return toast('Arraste em cima de uma luz ou aparelho');
-  const name = key.querySelector('b')?.textContent?.trim() || 'Aparelho';
   const want = ev.dir === 'right';
   if (key.classList.contains('on') === want) return toast(`${name} já está ${want ? 'ligado' : 'desligado'}`);
   key.click();
-  setTimeout(() => toast(`${name} ${key.querySelector(':scope > span')?.textContent?.trim() || (want ? 'ligado' : 'desligado')}`), 700);
+  tell(key, want ? 'ligado' : 'desligado');
 }
 
 /**
@@ -246,7 +249,7 @@ export function AirCursorLayer() {
   const R = 17;
   const C = 2 * Math.PI * R;
   const f = frame;
-  const hint = !f?.hand ? 'mostre a mão para a câmera' : !f.pinch ? 'apontando' : f.progress < 1 ? 'segurando a pinça' : 'solte para tocar ou arraste';
+  const hint = !f?.hand ? 'mostre a mão para a câmera' : !f.pinch ? 'apontando · pinça para tocar' : 'solte para tocar ou arraste';
   const dragging = !!(f?.pinch && f.progress >= 1 && f.from);
   // Fora da tela inicial há a barra de baixo: o aviso e a mão vão para cima
   const top = !document.querySelector('.pn-home');

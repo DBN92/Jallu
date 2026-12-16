@@ -4,9 +4,9 @@
  *
  * Regras:
  * - O anel fica no ponto da pinça (entre a ponta do polegar e a do indicador).
- * - Pinça mantida por HOLD_MS completa o anel. Soltou antes: não vale nada.
- * - Anel completo + soltar sem arrastar = toque no lugar onde a pinça começou.
- * - Anel completo + arrastar para o lado = “swipe” (direita liga, esquerda desliga).
+ * - Pinça simples (fecha e abre, sem arrastar) = toque no lugar onde a pinça começou.
+ *   Um piscar de um quadro só (menos de MIN_MS) não conta.
+ * - Pinça + arrastar para o lado = “swipe” (direita liga, esquerda desliga).
  */
 export interface Pt {
   x: number;
@@ -21,14 +21,15 @@ export interface AirFrame {
   x: number;
   y: number;
   pinch: boolean;
-  /** 0–1: quanto do anel já completou */
+  /** 0–1: anel da pinça (completa assim que a pinça é firme) */
   progress: number;
   /** Onde a pinça começou (para o rastro do arrasto) */
   from: Pt | null;
 }
 
 export const AIR = {
-  holdMs: 500,
+  /** Pinça mais curta que isso é tremida do reconhecedor, não conta */
+  minMs: 90,
   /** Distância polegar–indicador dividida pelo tamanho da mão: abaixo disso é pinça; acima de OFF soltou */
   pinchOn: 0.3,
   pinchOff: 0.45,
@@ -123,13 +124,13 @@ export class AirCursor {
     } else if (this.pinched && pinchNow && this.start && !this.done) {
       const dx = this.pos.x - this.start.p.x;
       const dy = this.pos.y - this.start.p.y;
-      if (now - this.start.t >= AIR.holdMs && Math.abs(dx) >= AIR.swipe && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+      if (now - this.start.t >= AIR.minMs && Math.abs(dx) >= AIR.swipe && Math.abs(dx) > 1.5 * Math.abs(dy)) {
         event = { type: 'swipe', dir: dx > 0 ? 'right' : 'left', x: this.start.p.x, y: this.start.p.y };
         this.done = true;
       }
     } else if (this.pinched && !pinchNow) {
       const s = this.start;
-      if (s && !this.done && now - s.t >= AIR.holdMs && dist(this.pos, s.p) < AIR.swipe * 0.6) event = { type: 'tap', x: s.p.x, y: s.p.y };
+      if (s && !this.done && now - s.t >= AIR.minMs && dist(this.pos, s.p) < AIR.swipe * 0.6) event = { type: 'tap', x: s.p.x, y: s.p.y };
       this.release();
     }
     return { frame: this.frame(now), event };
@@ -147,7 +148,7 @@ export class AirCursor {
       x: this.pos.x,
       y: this.pos.y,
       pinch: this.pinched,
-      progress: this.start ? Math.min(1, (now - this.start.t) / AIR.holdMs) : 0,
+      progress: this.start ? Math.min(1, (now - this.start.t) / AIR.minMs) : 0,
       from: this.start && !this.done ? this.start.p : null,
     };
   }

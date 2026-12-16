@@ -81,7 +81,7 @@ export function GestureSettings({ isAdmin }: { isAdmin: boolean }) {
         <div className="min-w-0">
           <p className="text-sm">Cursor no ar (câmera deste aparelho)</p>
           <p className="text-xs text-white/45">
-            Mão aberta por 1 s liga. Aponte e faça a pinça (polegar + indicador) por meio segundo: soltar = tocar; arrastar → liga e ← desliga a luz. Desliga sozinho após 30 s sem mão.
+            Mão aberta por 1 s liga. Aponte e faça uma pinça (polegar + indicador) em cima do botão: liga ou desliga, como um toque. Pinça arrastando → liga e ← desliga. Desliga sozinho após 30 s sem mão.
           </p>
           {cameraAvailable() ? <p className="text-xs text-white/40">Estado: {airStatus}</p> : <p className="text-xs text-amber-200/80">Precisa do app Android da Luna (ou endereço https) para usar a câmera.</p>}
         </div>
