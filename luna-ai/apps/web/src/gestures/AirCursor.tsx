@@ -6,9 +6,8 @@ import { useSettings } from '../stores/settings';
 import { usePresenceStore } from '../hooks/usePresence';
 import { acquireCamera, cameraAvailable, releaseCamera } from '../lib/deviceCamera';
 import { errorMessage } from '../services/api';
-import { AirCursor, type AirEvent, type AirFrame, type Pt } from './airCursor';
+import { AirCursor, PalmWake, type AirEvent, type AirFrame, type Pt } from './airCursor';
 import { HandTracker, loadRecognizer } from './recognizer';
-import { GestureStabilizer } from './stabilizer';
 
 interface AirState {
   mode: 'off' | 'idle' | 'active';
@@ -30,7 +29,10 @@ const IDLE_MS = 300; // procurando a mão aberta: ~3 análises por segundo
 const ACTIVE_MS = 45; // apontando: o mais rápido que o aparelho conseguir (até ~20 por segundo)
 const LOOK_MS = 8000; // depois de um movimento na sala, procura a mão aberta por 8 s
 const REST_MS = 15000; // e devolve a câmera para a presença por pelo menos 15 s
-const QUIET_MS = 30000; // sem mão por 30 s: os gestos desligam sozinhos
+const NO_HAND_MS = 6000; // sem mão por 6 s: os gestos desligam sozinhos
+const NO_USE_MS = 12000; // mão à vista mas sem nenhuma pinça por 12 s: também desligam
+const FIST_MS = 1000; // punho fechado por 1 s: desliga na hora
+const AGAIN_MS = 8000; // depois de desligar, espera um pouco antes de poder ligar de novo
 
 function toast(text: string) {
   useAir.setState({ toast: { text, at: Date.now() } });
@@ -68,7 +70,8 @@ function act(ev: AirEvent) {
 /**
  * Cursor no ar (Ajustes › Gestos). A câmera da frente fica com a presença do app; quando alguém se
  * mexe na sala, a página pega a câmera por alguns segundos procurando a mão aberta. Com a mão aberta
- * por ~1 s, o cursor liga; 30 s sem mão, desliga e devolve a câmera. Tudo roda no aparelho.
+ * parada por 1,5 s, o cursor liga; desliga com punho fechado, 6 s sem mão ou 12 s sem pinça.
+ * Tudo roda no aparelho.
  */
 export function useAirCursor(enabled: boolean) {
   const on = useSettings((s) => s.airCursor) && enabled && cameraAvailable();
@@ -86,7 +89,10 @@ export function useAirCursor(enabled: boolean) {
     let lastHand = 0;
     let tracker = new HandTracker();
     let cursor = new AirCursor();
-    const palm = new GestureStabilizer({ minScore: 0.6, holdMs: 900, minFrames: 3, ratio: 0.6, cooldownMs: 1500 });
+    const palm = new PalmWake();
+    let lastUse = 0;
+    let fistSince = 0;
+    let wakeAfter = 0;
     const status = (s: string) => useAir.getState().status !== s && useAir.setState({ status: s });
     // A presença do app vigia a câmera; sem ela (navegador), a página segura a câmera direto
     const byApp = () => usePresenceStore.getState().status.includes('pelo app');
@@ -114,6 +120,8 @@ export function useAirCursor(enabled: boolean) {
       useAir.setState({ mode: 'idle', frame: null, points: null });
       lookUntil = 0;
       nextLook = Date.now() + 5000;
+      wakeAfter = Date.now() + AGAIN_MS;
+      palm.reset();
       if (why) toast(why);
     };
     const unsub = usePresenceStore.subscribe((s, prev) => {
@@ -174,9 +182,11 @@ export function useAirCursor(enabled: boolean) {
         }
         if (mode === 'idle') {
           status('procurando a mão aberta');
-          if (palm.push(d.gesture, d.score, t) === 'open_palm') {
+          if (t >= wakeAfter && palm.push(d.gesture, d.score, d.points, t)) {
             mode = 'active';
             lastHand = t;
+            lastUse = t;
+            fistSince = 0;
             cursor = new AirCursor();
             tracker = new HandTracker();
             useAir.setState({ mode: 'active', status: 'cursor ligado' });
@@ -188,7 +198,11 @@ export function useAirCursor(enabled: boolean) {
         useAir.setState({ frame, points: d.points ?? null });
         hover(frame.hand ? targetAt(frame.from?.x ?? frame.x, frame.from?.y ?? frame.y) : null);
         if (event) act(event);
-        if (t - lastHand > QUIET_MS) stop('Gestos desligados (sem mão por 30 s)');
+        if (frame.pinch || event) lastUse = t;
+        fistSince = d.gesture === 'closed_fist' ? fistSince || t : 0;
+        if (fistSince && t - fistSince >= FIST_MS) stop('Gestos desligados');
+        else if (t - lastHand > NO_HAND_MS) stop('Gestos desligados');
+        else if (t - lastUse > NO_USE_MS) stop('Gestos desligados (sem uso)');
         await sleep(Math.max(0, ACTIVE_MS - (Date.now() - t)));
       }
     })();

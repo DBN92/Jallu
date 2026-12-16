@@ -153,3 +153,49 @@ export class AirCursor {
     };
   }
 }
+
+/**
+ * Liga o cursor só com intenção clara: mão aberta virada para o tablet, perto o bastante,
+ * parada e mantida por WAKE.holdMs. Quem passa acenando ou com a mão solta no sofá não liga.
+ */
+export const WAKE = { holdMs: 1500, minScore: 0.75, minSize: 0.12, maxDrift: 0.05, missMs: 250 };
+
+export class PalmWake {
+  private since: number | null = null;
+  private anchor: Pt | null = null;
+  private lastOk = 0;
+
+  reset() {
+    this.since = null;
+    this.anchor = null;
+  }
+
+  /** gesture/score do reconhecedor e os pontos da mão (0–1 na câmera); true = ligar */
+  push(gesture: string | null, score: number, pts: Pt[] | null | undefined, now: number): boolean {
+    const ok =
+      gesture === 'open_palm' &&
+      score >= WAKE.minScore &&
+      !!pts &&
+      pts.length >= 21 &&
+      // dedos para cima (pontas acima do pulso) e mão grande o bastante na imagem
+      [8, 12, 16, 20].every((i) => pts[i]!.y < pts[0]!.y) &&
+      dist(pts[0]!, pts[12]!) >= WAKE.minSize;
+    if (!ok) {
+      if (now - this.lastOk > WAKE.missMs) this.reset();
+      return false;
+    }
+    this.lastOk = now;
+    const c = pts![9]!;
+    if (!this.anchor || dist(c, this.anchor) > WAKE.maxDrift) {
+      // mexeu demais (acenando, andando): recomeça a contar daqui
+      this.anchor = { ...c };
+      this.since = now;
+      return false;
+    }
+    if (this.since !== null && now - this.since >= WAKE.holdMs) {
+      this.reset();
+      return true;
+    }
+    return false;
+  }
+}

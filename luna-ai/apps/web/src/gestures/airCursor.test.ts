@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIR, AirCursor, pinchRatio, toScreen, type Pt } from './airCursor';
+import { AIR, AirCursor, PalmWake, pinchRatio, toScreen, type Pt } from './airCursor';
 
 /** Mão de mentira: pulso embaixo, base do dedo médio acima; polegar e indicador perto ou longe */
 function hand(cx: number, cy: number, pinch: boolean): Pt[] {
@@ -77,5 +77,49 @@ describe('cursor no ar', () => {
     const r = c.push(hand(camX(0.5), 0.4, false), (t += 60));
     expect(r.event).toBeNull();
     expect(r.frame.hand).toBe(true);
+  });
+});
+
+describe('ligar o cursor com a mão aberta', () => {
+  const palm = (cx: number, cy: number, size = 0.25): Pt[] => {
+    const pts: Pt[] = Array.from({ length: 21 }, () => ({ x: cx, y: cy }));
+    pts[0] = { x: cx, y: cy + size / 2 };
+    for (const i of [8, 12, 16, 20]) pts[i] = { x: cx + (i - 14) * 0.005, y: cy - size / 2 };
+    pts[9] = { x: cx, y: cy };
+    return pts;
+  };
+  it('mão aberta parada por 1,5 s liga', () => {
+    const w = new PalmWake();
+    let t = 0;
+    let on = false;
+    for (let i = 0; i < 6; i++) on = w.push('open_palm', 0.9, palm(0.5, 0.5), (t += 300)) || on;
+    expect(on).toBe(true);
+  });
+  it('1 s não basta', () => {
+    const w = new PalmWake();
+    let t = 0;
+    let on = false;
+    for (let i = 0; i < 3; i++) on = w.push('open_palm', 0.9, palm(0.5, 0.5), (t += 300)) || on;
+    expect(on).toBe(false);
+  });
+  it('acenando (mão andando) não liga', () => {
+    const w = new PalmWake();
+    let t = 0;
+    let on = false;
+    for (let i = 0; i < 12; i++) on = w.push('open_palm', 0.9, palm(0.3 + (i % 2) * 0.15, 0.5), (t += 300)) || on;
+    expect(on).toBe(false);
+  });
+  it('mão pequena (longe), incerta ou de cabeça para baixo não liga', () => {
+    for (const [score, pts] of [
+      [0.9, palm(0.5, 0.5, 0.06)],
+      [0.6, palm(0.5, 0.5)],
+      [0.9, palm(0.5, 0.5).map((p) => ({ x: p.x, y: 1 - p.y }))],
+    ] as [number, Pt[]][]) {
+      const w = new PalmWake();
+      let t = 0;
+      let on = false;
+      for (let i = 0; i < 10; i++) on = w.push('open_palm', score, pts, (t += 300)) || on;
+      expect(on).toBe(false);
+    }
   });
 });
