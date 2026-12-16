@@ -64,7 +64,7 @@ describe('Ponte do carro (OBD2 pelo tablet)', () => {
     const car = new CarService(dir, 'America/Sao_Paulo', () => now);
     car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, km: 12000 });
     const sent: string[] = [];
-    car.notify = (title) => sent.push(title);
+    car.notify = (title, _b, tag) => tag !== 'carro-leitura' && sent.push(title); // o aviso de leitura tem teste próprio
 
     car.obdReport(parseObd(on('43 00 \r>', '00')));
     expect(sent).toEqual([]); // sem luz e sem código
@@ -227,5 +227,30 @@ describe('Ponte do carro: combustível', () => {
     // apagaram os códigos (contador voltou): não mexe no km
     car.obdReport(parseObd(fuelOn(null, 3)));
     expect(car.status().car!.km).toBe(12550);
+  });
+
+  it('avisa no celular “Leitura feita e atualizada” só quando o carro respondeu, no máximo a cada 30 min', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'car-fuel-'));
+    dirs.push(dir);
+    let now = new Date('2026-12-16T12:00:00Z');
+    const car = new CarService(dir, 'America/Sao_Paulo', () => now);
+    car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, tankL: 50, km: 12000 });
+    const sent: { title: string; body: string; tag: string }[] = [];
+    car.notify = (title, body, tag) => sent.push({ title, body, tag });
+    car.obdReport(parseObd(off('12.5')));
+    expect(sent.filter((x) => x.tag === 'carro-leitura')).toHaveLength(0);
+    car.obdReport(parseObd(fuelOn(null, 8287)));
+    car.obdReport(parseObd(fuelOn(null, 8290)));
+    now = new Date('2026-12-16T12:20:00Z');
+    car.obdReport(parseObd(fuelOn(null, 8300)));
+    let reads = sent.filter((x) => x.tag === 'carro-leitura');
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.title).toBe('Leitura feita e atualizada');
+    expect(reads[0]!.body).toMatch(/12\.000 km · bateria 14,0 V · sem códigos de defeito/);
+    now = new Date('2026-12-16T12:45:00Z');
+    car.obdReport(parseObd(fuelOn(null, 8320)));
+    reads = sent.filter((x) => x.tag === 'carro-leitura');
+    expect(reads).toHaveLength(2);
+    expect(reads[1]!.body).toMatch(/^12\.033 km/);
   });
 });
