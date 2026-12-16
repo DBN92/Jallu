@@ -1,5 +1,5 @@
-import { AlertTriangle, BatteryCharging, Route, Thermometer } from 'lucide-react';
-import { kmText, type CarObd, type CarStatus } from '../../stores/car';
+import { AlertTriangle, BatteryCharging, Fuel, Gauge, Route, Thermometer } from 'lucide-react';
+import { brl, type CarObd, type CarObdFuel, type CarStatus } from '../../stores/car';
 
 const volts = (v: number) => `${v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -60,6 +60,7 @@ export function ObdCard({ st }: { st: CarStatus }) {
           <span>{full ? (codes.length ? `${codes.length} código${codes.length > 1 ? 's' : ''}` : 'nenhum código') : 'ligue o carro na garagem'}</span>
         </div>
       </div>
+      {o.fuel && <FuelPart f={o.fuel} />}
       {codes.length > 0 && (
         <div className="cr-row">
           <span className={`cr-ic ${milOn ? 'late' : 'warn'}`}>
@@ -84,18 +85,6 @@ export function ObdCard({ st }: { st: CarStatus }) {
           <b>{full.coolant} °C</b>
         </div>
       )}
-      {full?.sinceClear != null && (
-        <div className="cr-row">
-          <span className="cr-ic">
-            <Route size={16} strokeWidth={1.8} />
-          </span>
-          <span style={{ minWidth: 0 }}>
-            <p>Rodado sem apagar códigos</p>
-            <small>informado pelo carro</small>
-          </span>
-          <b>{kmText(full.sinceClear)}</b>
-        </div>
-      )}
       {full?.batteryEnd != null && full.running && (
         <div className="cr-row">
           <span className="cr-ic">
@@ -109,5 +98,97 @@ export function ObdCard({ st }: { st: CarStatus }) {
         </div>
       )}
     </div>
+  );
+}
+
+const num1 = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
+/** Tanque: 25 % ou menos = atenção, 12 % ou menos = reserva */
+export function fuelLevel(pct: number) {
+  return pct <= 12 ? 'late' : pct <= 25 ? 'warn' : '';
+}
+
+/** Combustível pela ponte: tanque agora, última viagem, consumo médio e gasto do mês */
+function FuelPart({ f }: { f: CarObdFuel }) {
+  if (f.supported === false)
+    return (
+      <div className="cr-row">
+        <span className="cr-ic">
+          <Fuel size={16} strokeWidth={1.8} />
+        </span>
+        <span style={{ minWidth: 0 }}>
+          <p>Combustível</p>
+          <small>o carro não informa o tanque · use Abastecer</small>
+        </span>
+        <b>—</b>
+      </div>
+    );
+  if (!f.now) return null;
+  const n = f.now;
+  const level = fuelLevel(n.pct);
+  return (
+    <>
+      <div className="cr-met cr-obd-fuel">
+        <small>Combustível no tanque</small>
+        <b>
+          {Math.round(n.pct)}
+          <em>%</em>
+          {n.liters != null && (
+            <span className="cr-obd-l">
+              {' '}
+              · {f.tankEstimated ? '~' : ''}
+              {Math.round(n.liters)} L
+            </span>
+          )}
+        </b>
+        <span className={`cr-bar ${level}`}>
+          <i style={{ width: `${Math.max(3, Math.min(100, n.pct))}%` }} />
+        </span>
+        <span>
+          {n.rangeKm != null ? `dá para uns ${n.rangeKm} km · ` : ''}
+          {f.tankL == null ? 'informe o tanque em Editar · ' : ''}lido {agoText(n.at)}
+        </span>
+      </div>
+      {f.lastTrip && (
+        <div className="cr-row">
+          <span className="cr-ic">
+            <Route size={16} strokeWidth={1.8} />
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <p>Última viagem</p>
+            <small>
+              {agoText(f.lastTrip.at)} · {num1(f.lastTrip.km)} km
+            </small>
+          </span>
+          <b>
+            {f.lastTrip.liters == null
+              ? 'abasteceu'
+              : `${num1(f.lastTrip.liters)} L${f.lastTrip.cost != null ? ` · ${brl(f.lastTrip.cost)}` : ''}`}
+          </b>
+        </div>
+      )}
+      <div className="cr-row">
+        <span className="cr-ic">
+          <Gauge size={16} strokeWidth={1.8} />
+        </span>
+        <span style={{ minWidth: 0 }}>
+          <p>Consumo pela ponte</p>
+          <small>{f.avg.kmL != null ? `média dos últimos ${num1(f.avg.km)} km` : `juntando dados · ${num1(f.avg.km)} de 100 km`}</small>
+        </span>
+        <b>{f.avg.kmL != null ? `${num1(f.avg.kmL)} km/L` : '—'}</b>
+      </div>
+      {f.month && (
+        <div className="cr-row">
+          <span className="cr-ic">
+            <Fuel size={16} strokeWidth={1.8} />
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <p>Combustível no mês</p>
+            <small>{f.month.via === 'ponte' ? `${num1(f.month.km ?? 0)} km rodados · medido pela ponte` : 'pelos abastecimentos'}</small>
+          </span>
+          <b>{brl(f.month.cost)}</b>
+        </div>
+      )}
+    </>
   );
 }

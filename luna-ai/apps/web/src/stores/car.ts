@@ -11,6 +11,7 @@ export interface CarInfo {
   plateEnd: string | null;
   uf: string | null;
   insurer: string | null;
+  tankL?: number | null;
   km: number;
   kmAt: string;
 }
@@ -111,6 +112,20 @@ export interface CarObd {
   sinceClear: number | null;
   withMil: number | null;
   odometer: number | null;
+  fuel?: number | null;
+  fuelSupported?: boolean | null;
+  pids?: string[] | null;
+}
+
+/** Combustível pela ponte do carro (calculado no servidor) */
+export interface CarObdFuel {
+  supported: boolean | null;
+  now: { at: string; pct: number; liters: number | null; rangeKm: number | null } | null;
+  tankL: number | null;
+  tankEstimated: boolean;
+  lastTrip: { at: string; km: number; liters: number | null; cost: number | null } | null;
+  avg: { kmL: number | null; km: number };
+  month: { cost: number; km: number | null; via: 'ponte' | 'abastecimentos' } | null;
 }
 export interface CarStatus {
   car: CarInfo | null;
@@ -121,7 +136,7 @@ export interface CarStatus {
   fuel?: CarFuelStats;
   parked?: CarParked | null;
   backSeat?: { mode: BackSeatMode; active: boolean };
-  obd?: { last: CarObd | null; lastFull: CarObd | null; low: boolean } | null;
+  obd?: { last: CarObd | null; lastFull: CarObd | null; low: boolean; fuel?: CarObdFuel } | null;
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 

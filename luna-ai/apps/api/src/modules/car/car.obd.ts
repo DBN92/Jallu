@@ -29,6 +29,12 @@ export interface CarObdReading {
   sinceClear: number | null;
   withMil: number | null;
   odometer: number | null;
+  /** Nível do tanque (0–100 %), se o carro informa (PID 2F) */
+  fuel: number | null;
+  /** O carro diz se informa o nível do tanque: true/false; null = não deu para saber */
+  fuelSupported: boolean | null;
+  /** Informações (PIDs do modo 01) que o carro diz suportar, ex.: ["05","0D","2F"] */
+  pids: string[] | null;
 }
 
 export function lines(raw: string) {
@@ -129,6 +135,21 @@ export function coolant(raw: string) {
   return d && d.length ? d[0]! - 40 : null;
 }
 
+/** Nível do tanque: A × 100 / 255 */
+export function fuelLevel(raw: string) {
+  const d = pidData(raw, '2F');
+  return d && d.length ? Math.round((d[0]! * 1000) / 255) / 10 : null;
+}
+
+/** Resposta de 0100/0120/0140… (mapa de bits) → PIDs suportados, ex.: base 0x20 → "21".."40" */
+export function supportedPids(raw: string, base: number) {
+  const d = pidData(raw, base.toString(16).padStart(2, '0').toUpperCase());
+  if (!d || d.length < 4) return null;
+  const out: string[] = [];
+  for (let i = 0; i < 32; i++) if (d[i >> 3]! & (0x80 >> (i & 7))) out.push((base + i + 1).toString(16).padStart(2, '0').toUpperCase());
+  return out;
+}
+
 const RUNNING_V = 13.3;
 
 /** Respostas cruas (na ordem em que o tablet perguntou) → leitura. Pedidos fora da lista são ignorados. */
@@ -165,5 +186,15 @@ export function parseObd(answers: { cmd: string; out: string }[], meta: { name?:
     sinceClear: dist('31'),
     withMil: dist('21'),
     odometer: dist('A6'),
+    ...fuelInfo(get),
   };
+}
+
+function fuelInfo(get: (cmd: string) => string | null) {
+  const maps = ([['0100', 0x00], ['0120', 0x20]] as const).map(([c, b]) => (get(c) != null ? supportedPids(get(c)!, b) : null));
+  const pids = maps.some((m) => m) ? maps.flatMap((m) => m ?? []) : null;
+  const raw = get('012F');
+  const fuel = raw != null && !noAnswer(raw) ? fuelLevel(raw) : null;
+  const fuelSupported = fuel != null ? true : maps[1] ? maps[1].includes('2F') : null;
+  return { fuel, fuelSupported, pids };
 }

@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { badRequest, notFound } from '../../lib/errors';
 import { completeFill, fuelStats, type CarFuelRecord, type CarFuelStats, type FuelKind } from './car.fuel';
 import type { CarObdReading } from './car.obd';
+import { addFuelPoint, obdFuelSummary, type ObdFuelPoint, type ObdFuelSummary } from './car.obdfuel';
 
 export type CarIcon = 'droplet' | 'disc' | 'wrench' | 'brake' | 'battery' | 'shield' | 'file' | 'filter' | 'wind' | 'belt' | 'car';
 export type CarMode = 'both' | 'km' | 'date';
@@ -18,6 +19,8 @@ export interface CarInfo {
   plateEnd: string | null;
   uf: string | null;
   insurer: string | null;
+  /** Capacidade do tanque (litros), informada no cadastro */
+  tankL?: number | null;
   km: number;
   /** Quando o km foi informado pela última vez (ISO) */
   kmAt: string;
@@ -82,6 +85,10 @@ export interface CarObdStore {
   lastFull: CarObdReading | null;
   /** Histórico curto da bateria (carro desligado) */
   log: { at: string; v: number }[];
+  /** Nível do tanque + distância a cada leitura com o carro ligado (viagens, consumo) */
+  fuelLog?: ObdFuelPoint[];
+  /** O carro informa o nível do tanque (null = ainda não sabemos) */
+  fuelSupported?: boolean | null;
 }
 
 /** Bateria parada abaixo disso (duas leituras seguidas) = avisar */
@@ -132,7 +139,7 @@ export interface CarStatus {
   fuel: CarFuelStats;
   parked: CarParked | null;
   backSeat: { mode: BackSeatMode; active: boolean };
-  obd: { last: CarObdReading | null; lastFull: CarObdReading | null; low: boolean } | null;
+  obd: { last: CarObdReading | null; lastFull: CarObdReading | null; low: boolean; fuel: ObdFuelSummary } | null;
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 
@@ -303,16 +310,17 @@ export class CarService {
     for (const r of ofYear) if (r.cost) kinds.set(r.names[0] ?? 'Outro', (kinds.get(r.names[0] ?? 'Outro') ?? 0) + r.cost);
     const startKm = this.s.kmLog.find((e) => e.d.startsWith(String(year)))?.km;
     const driven = km != null && startKm != null ? km - startKm : 0;
+    const fs = fuelStats(this.s.fuel, today);
     return {
       car: this.s.car,
       review: !!this.s.review,
       kmPerMonth: rate,
       items,
       services: [...this.s.services].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 60),
-      fuel: fuelStats(this.s.fuel, today),
+      fuel: fs,
       parked: this.s.parked ?? null,
       backSeat: this.backSeat(),
-      obd: this.s.obd ? { last: this.s.obd.last, lastFull: this.s.obd.lastFull, low: this.obdLow() } : null,
+      obd: this.s.obd ? { last: this.s.obd.last, lastFull: this.s.obd.lastFull, low: this.obdLow(), fuel: this.obdFuel(fs, today) } : null,
       stats: {
         year,
         yearCost: Math.round(yearCost * 100) / 100,
@@ -363,7 +371,7 @@ export class CarService {
     const first = !this.s.car;
     const today = this.today();
     const kmChanged = this.s.car?.km !== b.km;
-    this.s.car = { model: b.model, year: b.year, nickname: b.nickname, color: b.color, plateEnd: b.plateEnd, uf: b.uf, insurer: b.insurer, km: b.km, kmAt: kmChanged || first ? this.now().toISOString() : this.s.car!.kmAt };
+    this.s.car = { model: b.model, year: b.year, nickname: b.nickname, color: b.color, plateEnd: b.plateEnd, uf: b.uf, insurer: b.insurer, tankL: b.tankL ?? this.s.car?.tankL ?? null, km: b.km, kmAt: kmChanged || first ? this.now().toISOString() : this.s.car!.kmAt };
     if (kmChanged) this.logKm(today, b.km);
     if (first && b.presets) {
       for (const key of b.presets) {
@@ -545,6 +553,21 @@ export class CarService {
     return { found, unknown };
   }
 
+  private obdFuel(fs: CarFuelStats, today: string): ObdFuelSummary {
+    const o = this.s.obd!;
+    const latest = [...this.s.fuel].sort((a, b) => b.date.localeCompare(a.date) || (b.km ?? 0) - (a.km ?? 0))[0];
+    return obdFuelSummary({
+      log: o.fuelLog ?? [],
+      supported: o.fuelSupported ?? null,
+      tankL: this.s.car?.tankL ?? null,
+      tankEstimate: fs.tankL,
+      price: latest?.price ?? null,
+      fillsKmL: fs.avgKmL,
+      fillsMonthCost: fs.monthCost,
+      month: today.slice(0, 7),
+    });
+  }
+
   private obdLow() {
     const log = this.s.obd?.log ?? [];
     return log.length >= 2 && log.slice(-2).every((e) => e.v < OBD_LOW_V);
@@ -570,6 +593,9 @@ export class CarService {
         const list = codes.length ? codes.join(', ') : 'sem código informado';
         this.notify(r.mil?.on ? 'Luz de defeito acesa no carro' : `Código novo no carro: ${fresh.join(', ')}`, `${list}. Toque para ver; dá para perguntar à Luna o que significa.`, 'carro-obd');
       }
+      if (r.fuelSupported != null) o.fuelSupported = r.fuelSupported;
+      const dist = r.odometer ?? r.sinceClear;
+      if (r.fuel != null && dist != null) o.fuelLog = addFuelPoint(o.fuelLog ?? [], { at: r.at, km: dist, src: r.odometer != null ? 'odo' : 'clr', fuel: r.fuel });
       if (r.odometer != null && this.s.car && r.odometer >= this.s.car.km && r.odometer - this.s.car.km < 20_000) {
         this.s.car.km = r.odometer;
         this.s.car.kmAt = this.now().toISOString();

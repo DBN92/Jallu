@@ -38,6 +38,8 @@ const carBody = z.object({
     .optional()
     .transform((v) => (v ? v.toUpperCase() : null)),
   insurer: text(40),
+  /** Capacidade do tanque (litros), para a ponte do carro calcular litros e consumo */
+  tankL: z.number().int().min(10).max(150).nullable().optional().transform((v) => v ?? null),
   insuranceDue: date.nullable().optional(),
   km,
   presets: z.array(z.enum(Object.keys(PRESETS) as [string, ...string[]])).max(12).optional(),

@@ -186,7 +186,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'car_status',
-    description: 'Carro do usuário: quilometragem, próximas manutenções (óleo, pneus, revisão, freios, seguro, IPVA...) com quanto falta, e gastos (total do ano e últimos serviços), mais o diagnóstico lido pelo adaptador OBD2 (bateria, luz de defeito, códigos, temperatura do motor). Use para “quando é a próxima revisão?”, “quanto gastei com o carro?”, “como está a bateria do carro?”, “o carro tem algum defeito?”. Códigos de defeito: explique em linguagem simples e sugira levar a uma oficina; não diga que é seguro ignorar.',
+    description: 'Carro do usuário: quilometragem, próximas manutenções (óleo, pneus, revisão, freios, seguro, IPVA...) com quanto falta, e gastos (total do ano e últimos serviços), mais o diagnóstico lido pelo adaptador OBD2 (bateria, luz de defeito, códigos, temperatura do motor, combustível no tanque, última viagem, consumo km/L e gasto de combustível no mês). Use para “quando é a próxima revisão?”, “quanto gastei com o carro?”, “como está a bateria do carro?”, “o carro tem algum defeito?”, “quanto tem de gasolina?”, “quanto gastei de combustível esse mês?”. Códigos de defeito: explique em linguagem simples e sugira levar a uma oficina; não diga que é seguro ignorar.',
     parameters: { type: 'object', properties: {} },
   },
   {
@@ -635,6 +635,17 @@ export class ToolExecutor {
                         bateria_com_motor_ligado: st.obd.lastFull.batteryEnd,
                       }
                     : 'o carro ainda não foi lido com a ignição ligada',
+                  combustivel: ((f) =>
+                    f.supported === false
+                      ? 'este carro não informa o nível do tanque pelo OBD2 (use os abastecimentos)'
+                      : {
+                          tanque_agora: f.now ? { porcento: f.now.pct, litros: f.now.liters, autonomia_km: f.now.rangeKm, lido_em: f.now.at } : 'ainda sem leitura do tanque (ligue o carro na garagem)',
+                          capacidade_tanque_litros: f.tankL != null ? `${f.tankL}${f.tankEstimated ? ' (estimada pelos abastecimentos)' : ''}` : 'não informada',
+                          ultima_viagem: f.lastTrip ? { chegou_em: f.lastTrip.at, km: f.lastTrip.km, litros: f.lastTrip.liters, custo: f.lastTrip.cost != null ? brl(f.lastTrip.cost) : null } : null,
+                          consumo_medio_km_l: f.avg.kmL ?? `juntando dados (${f.avg.km} de 100 km)`,
+                          gasto_combustivel_mes: f.month ? { valor: brl(f.month.cost), km: f.month.km, calculado_por: f.month.via } : null,
+                          observacao: 'O tablet só lê o carro na garagem: viagens são de uma leitura à outra, e o medidor do tanque é aproximado.',
+                        })(st.obd.fuel),
                 }
               : 'sem leitura do adaptador OBD2 (a ponte do carro fica nos Ajustes do app Luna do tablet)',
             estacionado: st.parked ? { onde: st.parked.home ? 'em casa' : st.parked.distM != null ? `a ${(st.parked.distM / 1000).toFixed(1)} km de casa` : 'local guardado (casa não cadastrada)', quando: st.parked.at } : 'sem local guardado',

@@ -300,6 +300,7 @@ export function CarInfoSheet({ st, onClose }: { st: CarStatus; onClose: () => vo
     uf: c?.uf ?? '',
     insurer: c?.insurer ?? '',
     insuranceDue: ins?.dueDate ?? '',
+    tankL: c?.tankL ? String(c.tankL) : '',
     km: thousands(c?.km ?? 0),
   });
   const { busy, err, run } = useSave();
@@ -341,8 +342,12 @@ export function CarInfoSheet({ st, onClose }: { st: CarStatus; onClose: () => vo
           <label className="cr-fl">Seguro vence</label>
           <DateField value={f.insuranceDue} onChange={(v) => setF((x) => ({ ...x, insuranceDue: v }))} />
         </div>
+        <div>
+          <label className="cr-fl">Tanque (litros)</label>
+          <input className="cr-inp" inputMode="numeric" placeholder="ex.: 55" value={f.tankL} onChange={up('tankL')} maxLength={3} />
+        </div>
       </div>
-      <p className="cr-note">O final da placa e o estado servem para lembrar do IPVA e do licenciamento. A placa inteira não é guardada.</p>
+      <p className="cr-note">O final da placa e o estado servem para lembrar do IPVA e do licenciamento. A placa inteira não é guardada. O tanque serve para a ponte do carro calcular litros e consumo (está no manual).</p>
       {err && <p className="cr-err">{err}</p>}
       <button
         className="cr-go"
@@ -361,6 +366,7 @@ export function CarInfoSheet({ st, onClose }: { st: CarStatus; onClose: () => vo
                   uf: f.uf,
                   insurer: f.insurer,
                   insuranceDue: f.insuranceDue || null,
+                  tankL: ((t) => (t != null && t >= 10 && t <= 150 ? t : null))(num(f.tankL)),
                   km: num(f.km) ?? 0,
                 },
               }),

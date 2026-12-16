@@ -1406,3 +1406,5 @@ html.calm-motion .gx-cur .pr,html.calm-motion .gx-trail{filter:none;box-shadow:n
 @media (prefers-reduced-motion: reduce){.gx-cur .pr,.gx-trail{filter:none;box-shadow:none}}
 .gx-pill .gx-wake{position:absolute;left:0;bottom:0;height:2px;width:100%;background:#a5f3fc;transform-origin:left;transition:transform .15s linear}
 html.calm-motion .gx-pill .gx-wake{transition:none}
+.cr-obd-fuel { margin-top: 10px; }
+.cr-obd-l { font-size: 15px; font-weight: 400; color: #8a98ad; }

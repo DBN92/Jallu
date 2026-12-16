@@ -113,3 +113,66 @@ describe('Ponte do carro (OBD2 pelo tablet)', () => {
     expect(st.json.obd.last.battery).toBe(12.6);
   });
 });
+
+describe('Ponte do carro: combustível', () => {
+  /** Carro ligado com nível do tanque (hex) e km desde que apagaram os códigos */
+  const fuelOn = (fuelHex: string | null, km: number) => [
+    ...INIT,
+    a('ATRV', '14.0V\r>'),
+    a('0100', '41 00 BE 3E B8 13 \r>'),
+    a('ATDPN', 'A6\r>'),
+    a('0101', '41 01 00 07 E5 00 \r>'),
+    a('0120', fuelHex ? '41 20 80 02 00 01 \r>' : '41 20 80 00 00 01 \r>'),
+    a('012F', fuelHex ? `41 2F ${fuelHex} \r>` : 'NO DATA\r>'),
+    a('0131', `41 31 ${(km >> 8).toString(16).padStart(2, '0')} ${(km & 255).toString(16).padStart(2, '0')} \r>`),
+  ];
+  const pct = (p: number) => Math.round((p * 255) / 100).toString(16).padStart(2, '0');
+
+  it('lê o nível do tanque e o que o carro informa', () => {
+    const r = parseObd(fuelOn('9E', 1000));
+    expect(r).toMatchObject({ fuel: 62, fuelSupported: true, sinceClear: 1000 });
+    expect(r.pids).toContain('2F');
+    expect(r.pids).toContain('05');
+    expect(parseObd(fuelOn(null, 1000))).toMatchObject({ fuel: null, fuelSupported: false });
+    expect(parseObd(off('12.4'))).toMatchObject({ fuel: null, fuelSupported: null, pids: null });
+  });
+
+  it('viagem, média, autonomia e gasto do mês pelo nível do tanque', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'car-fuel-'));
+    dirs.push(dir);
+    let now = new Date('2026-12-16T12:00:00Z');
+    const car = new CarService(dir, 'America/Sao_Paulo', () => now);
+    car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, tankL: 50, km: 12000 });
+    car.addFuel({ date: '2026-12-10', km: 11900, liters: 40, total: 240, fuel: 'gasolina', full: true, place: null });
+    const read = (p: number, km: number, min: number) => {
+      now = new Date(now.getTime() + min * 60_000);
+      return car.obdReport(parseObd(fuelOn(pct(p), km), {}, now))!.fuel;
+    };
+    read(80, 1000, 0); // chegou
+    read(80, 1000, 600); // saiu no dia seguinte (mesmo km: não vira viagem)
+    let f = read(76, 1023, 45); // voltou: 23 km, 4 % de 50 L = 2 L
+    expect(f.lastTrip).toMatchObject({ km: 23, liters: 2 });
+    expect(f.lastTrip!.cost).toBeCloseTo(12, 0); // R$ 6/L (o medidor anda de 0,4 em 0,4 %)
+    expect(f.now).toMatchObject({ pct: 76.1, liters: 38.1 });
+    expect(f.avg.kmL).toBeNull(); // menos de 100 km
+    read(70, 1083, 300);
+    f = read(64, 1143, 300); // 143 km com 16 % (8 L) ≈ 17,9 km/L
+    expect(f.avg.km).toBe(143);
+    expect(f.avg.kmL).toBeCloseTo(17.9, 0);
+    expect(f.now!.rangeKm).toBeGreaterThan(500);
+    expect(f.month).toMatchObject({ via: 'ponte', km: 143 });
+    // abasteceu no meio: o trecho não conta como gasto negativo
+    f = read(95, 1150, 300);
+    expect(f.lastTrip).toMatchObject({ km: 7, liters: null });
+    expect(f.avg.km).toBe(143);
+  });
+
+  it('carro que não informa o tanque: diz que não informa', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'car-fuel-'));
+    dirs.push(dir);
+    const car = new CarService(dir, 'America/Sao_Paulo', () => new Date('2026-12-16T12:00:00Z'));
+    car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, km: 12000 });
+    const f = car.obdReport(parseObd(fuelOn(null, 1000)))!.fuel;
+    expect(f).toMatchObject({ supported: false, now: null, lastTrip: null });
+  });
+});

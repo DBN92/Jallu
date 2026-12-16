@@ -10,8 +10,8 @@ object ObdProto {
 
     /** Pedidos com o carro desligado: só conhece o adaptador e a bateria; 0100 diz se o carro responde */
     val INIT = listOf("ATZ" to 3000L, "ATE0" to 1500L, "ATL0" to 1500L, "ATS1" to 1500L, "ATH0" to 1500L, "ATSP0" to 1500L, "ATI" to 1500L, "ATRV" to 1500L, "0100" to 15000L)
-    /** Com o carro respondendo: protocolo, luz, códigos, motor, km e a bateria de novo (alternador) */
-    val FULL = listOf("ATDPN" to 1500L, "0101" to 4000L, "03" to 6000L, "07" to 6000L, "0A" to 6000L, "0105" to 4000L, "0131" to 4000L, "0121" to 4000L, "01A6" to 4000L, "ATRV" to 1500L)
+    /** Com o carro respondendo: protocolo, luz, códigos, motor, o que ele informa, tanque, km e a bateria de novo (alternador) */
+    val FULL = listOf("ATDPN" to 1500L, "0101" to 4000L, "03" to 6000L, "07" to 6000L, "0A" to 6000L, "0105" to 4000L, "0120" to 4000L, "012F" to 4000L, "0131" to 4000L, "0121" to 4000L, "01A6" to 4000L, "ATRV" to 1500L)
 
     /** UUID curto (fff1) para os padrões do Bluetooth; o longo nos demais */
     fun short(uuid: String): String {
