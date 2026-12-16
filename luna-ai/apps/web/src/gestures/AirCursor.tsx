@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { Hand } from 'lucide-react';
 import { useSettings } from '../stores/settings';
-import { feedPresence, handNear, usePresenceStore } from '../hooks/usePresence';
+import { feedPresence, handNear, MOTION_SEEN, usePresenceStore } from '../hooks/usePresence';
 import { acquireCamera, cameraAvailable, releaseCamera } from '../lib/deviceCamera';
 import { errorMessage } from '../services/api';
 import { AirCursor, PalmWake, type AirEvent, type AirFrame, type Pt } from './airCursor';
@@ -11,6 +11,8 @@ import { HandTracker, loadRecognizer } from './recognizer';
 
 interface AirState {
   mode: 'off' | 'idle' | 'active';
+  /** 0–1: mão aberta sendo segurada para ligar (mostra o aviso enquanto liga) */
+  waking: number;
   status: string;
   frame: AirFrame | null;
   /** Pontos da mão na imagem da câmera (desenho no canto) */
@@ -18,21 +20,21 @@ interface AirState {
   toast: { text: string; at: number } | null;
 }
 
-export const useAir = create<AirState>(() => ({ mode: 'off', status: 'desligado', frame: null, points: null, toast: null }));
+export const useAir = create<AirState>(() => ({ mode: 'off', waking: 0, status: 'desligado', frame: null, points: null, toast: null }));
 
 /** O cursor está em uso: as regras de gesto da câmera deste aparelho esperam */
 export const airActive = () => useAir.getState().mode === 'active';
 
 let stopRequested = false;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const IDLE_MS = 300; // procurando a mão aberta: ~3 análises por segundo
+const IDLE_MS = 160; // procurando a mão aberta: ~6 análises por segundo
+const QUIET_MS = 400; // sala parada: só mede movimento (barato), sem o reconhecedor
 const ACTIVE_MS = 45; // apontando: o mais rápido que o aparelho conseguir (até ~20 por segundo)
-const LOOK_MS = 8000; // depois de um movimento na sala, procura a mão aberta por 8 s
-const REST_MS = 15000; // e devolve a câmera para a presença por pelo menos 15 s
+const LOOK_MS = 10000; // depois de um movimento (ou de ver uma mão), procura a mão aberta por 10 s
 const NO_HAND_MS = 6000; // sem mão por 6 s: os gestos desligam sozinhos
 const NO_USE_MS = 12000; // mão à vista mas sem nenhuma pinça por 12 s: também desligam
 const FIST_MS = 1000; // punho fechado por 1 s: desliga na hora
-const AGAIN_MS = 8000; // depois de desligar, espera um pouco antes de poder ligar de novo
+const AGAIN_MS = 5000; // depois de desligar, espera um pouco antes de poder ligar de novo
 
 function toast(text: string) {
   useAir.setState({ toast: { text, at: Date.now() } });
@@ -61,9 +63,10 @@ function act(ev: AirEvent) {
 }
 
 /**
- * Cursor no ar (Ajustes › Gestos). A câmera da frente fica com a presença do app; quando alguém se
- * mexe na sala, a página pega a câmera por alguns segundos procurando a mão aberta. Com a mão aberta
- * parada por 1,5 s, o cursor liga; desliga com punho fechado, 6 s sem mão ou 12 s sem pinça.
+ * Cursor no ar (Ajustes › Gestos). Com ele ligado, a página fica com a câmera da frente (tela acesa)
+ * e faz também o papel da presença (movimento, “chegou perto”). O reconhecedor de mãos só roda
+ * quando há movimento ou mão à vista. Mão aberta por ~1,2 s liga o cursor; desliga com punho
+ * fechado, 6 s sem mão ou 12 s sem pinça.
  * Tudo roda no aparelho.
  */
 export function useAirCursor(enabled: boolean) {
@@ -78,7 +81,6 @@ export function useAirCursor(enabled: boolean) {
     let video: HTMLVideoElement | null = null;
     let mode: 'idle' | 'active' = 'idle';
     let lookUntil = 0;
-    let nextLook = 0;
     let lastHand = 0;
     let tracker = new HandTracker();
     let cursor = new AirCursor();
@@ -87,8 +89,6 @@ export function useAirCursor(enabled: boolean) {
     let fistSince = 0;
     let wakeAfter = 0;
     const status = (s: string) => useAir.getState().status !== s && useAir.setState({ status: s });
-    // A presença do app vigia a câmera; sem ela (navegador), a página segura a câmera direto
-    const byApp = () => usePresenceStore.getState().status.includes('pelo app');
 
     const drop = () => {
       if (!video) return;
@@ -110,16 +110,14 @@ export function useAirCursor(enabled: boolean) {
     const stop = (why: string) => {
       mode = 'idle';
       hover(null);
-      useAir.setState({ mode: 'idle', frame: null, points: null });
-      lookUntil = 0;
-      nextLook = Date.now() + 5000;
+      useAir.setState({ mode: 'idle', waking: 0, frame: null, points: null });
       wakeAfter = Date.now() + AGAIN_MS;
       palm.reset();
       if (why) toast(why);
     };
+    // Toque na tela ou movimento visto por outro caminho também abre a procura pela mão
     const unsub = usePresenceStore.subscribe((s, prev) => {
-      const now = Date.now();
-      if (s.seenAt !== prev.seenAt && mode === 'idle' && now >= nextLook && now >= lookUntil) lookUntil = now + LOOK_MS;
+      if (s.seenAt !== prev.seenAt) lookUntil = Math.max(lookUntil, Date.now() + LOOK_MS);
     });
 
     (async () => {
@@ -144,22 +142,20 @@ export function useAirCursor(enabled: boolean) {
           stopRequested = false;
           if (mode === 'active') stop('Gestos desligados');
         }
-        const now = Date.now();
-        if (mode === 'idle' && byApp() && now >= lookUntil) {
-          if (video) {
-            drop();
-            nextLook = now + REST_MS;
-          }
-          status('esperando alguém se mexer na frente do tablet');
-          await sleep(500);
-          continue;
-        }
         const v = await grab();
         if (!v || v.readyState < 2) {
           await sleep(300);
           continue;
         }
-        feedPresence(v); // a vigia do app está parada enquanto a página usa a câmera
+        // Presença pela mesma câmera (a vigia do app fica parada enquanto a página usa a câmera)
+        const level = feedPresence(v);
+        if (level !== null && level > MOTION_SEEN) lookUntil = Math.max(lookUntil, Date.now() + LOOK_MS);
+        if (mode === 'idle' && Date.now() >= lookUntil) {
+          if (useAir.getState().waking) useAir.setState({ waking: 0 });
+          status('esperando movimento na frente do tablet');
+          await sleep(QUIET_MS);
+          continue;
+        }
         let d;
         try {
           d = await tracker.analyze(v);
@@ -174,18 +170,21 @@ export function useAirCursor(enabled: boolean) {
           if (d.box.h >= 0.15) handNear();
           // Mão na frente da tela conta como presença (a tela não escurece enquanto aponta)
           usePresenceStore.setState({ seenAt: t });
-          if (mode === 'idle') lookUntil = Math.max(lookUntil, t + 3000);
+          lookUntil = Math.max(lookUntil, t + LOOK_MS);
         }
         if (mode === 'idle') {
           status('procurando a mão aberta');
-          if (t >= wakeAfter && palm.push(d.gesture, d.score, d.points, t)) {
+          const woke = t >= wakeAfter && palm.push(d.gesture, d.score, d.points, t);
+          const w = woke ? 0 : palm.progress(t);
+          if (Math.abs(w - useAir.getState().waking) > 0.05 || (w === 0) !== (useAir.getState().waking === 0)) useAir.setState({ waking: w });
+          if (woke) {
             mode = 'active';
             lastHand = t;
             lastUse = t;
             fistSince = 0;
             cursor = new AirCursor();
             tracker = new HandTracker();
-            useAir.setState({ mode: 'active', status: 'cursor ligado' });
+            useAir.setState({ mode: 'active', waking: 0, status: 'cursor ligado' });
           }
           await sleep(Math.max(0, IDLE_MS - (Date.now() - t)));
           continue;
@@ -249,13 +248,13 @@ function HandMini({ points, top }: { points: Pt[] | null; top: boolean }) {
 
 /** Camada do cursor: aviso embaixo, mão no canto, anel e rastro. Só aparece com o cursor ligado. */
 export function AirCursorLayer() {
-  const { mode, frame, points, toast: t } = useAir();
+  const { mode, waking, frame, points, toast: t } = useAir();
   useEffect(() => {
     if (!t) return;
     const id = setTimeout(() => useAir.setState({ toast: null }), 2500);
     return () => clearTimeout(id);
   }, [t]);
-  if (mode !== 'active' && !t) return null;
+  if (mode !== 'active' && !t && !waking) return null;
   const R = 17;
   const C = 2 * Math.PI * R;
   const f = frame;
@@ -264,6 +263,15 @@ export function AirCursorLayer() {
   const top = !document.querySelector('.pn-home');
   return createPortal(
     <>
+      {mode !== 'active' && waking > 0 && (
+        <div className={`gx-pill ${top ? 'top' : ''}`} role="status">
+          <i>
+            <Hand size={13} strokeWidth={1.8} />
+          </i>
+          Ligando os gestos <small>· segure a mão aberta</small>
+          <span className="gx-wake" style={{ transform: `scaleX(${waking})` }} />
+        </div>
+      )}
       {mode === 'active' && (
         <>
           <button type="button" className={`gx-pill ${top ? 'top' : ''}`} onClick={() => (stopRequested = true)} aria-label="Desligar gestos">

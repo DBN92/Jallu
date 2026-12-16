@@ -92,6 +92,13 @@ describe('ligar o cursor com a mão aberta', () => {
     for (let i = 0; i < 3; i++) on = w.push('open_palm', 0.9, palm(0.5, 0.5), (t += 300)) || on;
     expect(on).toBe(false);
   });
+  it('um quadro perdido no meio não zera a contagem', () => {
+    const w = new PalmWake();
+    let t = 0;
+    let on = false;
+    for (let i = 0; i < 7; i++) on = w.push(i === 2 ? null : 'open_palm', 0.9, palm(0.5, 0.5), (t += 200)) || on;
+    expect(on).toBe(true);
+  });
   it('acenando (mão andando) não liga', () => {
     const w = new PalmWake();
     let t = 0;
@@ -102,7 +109,7 @@ describe('ligar o cursor com a mão aberta', () => {
   it('mão pequena (longe), incerta ou de cabeça para baixo não liga', () => {
     for (const [score, pts] of [
       [0.9, palm(0.5, 0.5, 0.06)],
-      [0.6, palm(0.5, 0.5)],
+      [0.5, palm(0.5, 0.5)],
       [0.9, palm(0.5, 0.5).map((p) => ({ x: p.x, y: 1 - p.y }))],
     ] as [number, Pt[]][]) {
       const w = new PalmWake();

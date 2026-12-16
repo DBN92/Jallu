@@ -78,10 +78,10 @@ let feedCtx: CanvasRenderingContext2D | null = null;
 let feedPrev: Uint8ClampedArray | null = null;
 let feedAt = 0;
 let feedBig = 0;
-export function feedPresence(video: HTMLVideoElement) {
+export function feedPresence(video: HTMLVideoElement): number | null {
   const store = usePresenceStore;
   const now = Date.now();
-  if (store.getState().status === 'desligado' || now - feedAt < 450 || video.readyState < 2) return;
+  if (now - feedAt < 450 || video.readyState < 2) return null;
   if (now - feedAt > 3000) feedPrev = null; // quadro antigo demais: recomeça
   feedAt = now;
   if (!feedCtx) {
@@ -90,14 +90,15 @@ export function feedPresence(video: HTMLVideoElement) {
     c.height = H;
     feedCtx = c.getContext('2d', { willReadFrequently: true });
   }
-  if (!feedCtx) return;
+  if (!feedCtx) return null;
   feedCtx.drawImage(video, 0, 0, W, H);
   const cur = feedCtx.getImageData(0, 0, W, H).data;
   const prev = feedPrev;
   feedPrev = new Uint8ClampedArray(cur);
-  if (!prev) return;
+  if (!prev) return null;
   const level = changedFraction(prev, cur);
   const s = store.getState();
+  if (s.status === 'desligado') return level; // presença desligada: só mede o movimento
   const patch: Partial<PresenceState> = { level, light: frameLight(cur) };
   if (level > SEEN) {
     patch.seenAt = now;
@@ -106,7 +107,11 @@ export function feedPresence(video: HTMLVideoElement) {
   feedBig = level > NEAR ? feedBig + 1 : 0;
   if (feedBig >= 2 && now - s.nearAt > 3000) patch.nearAt = now;
   store.setState(patch);
+  return level;
 }
+
+/** Movimento mínimo (fração da imagem) que conta como “tem gente se mexendo” */
+export const MOTION_SEEN = SEEN;
 
 /** Mão perto da câmera (vista pelo cursor/gestos): alguém está bem na frente da tela */
 export function handNear() {

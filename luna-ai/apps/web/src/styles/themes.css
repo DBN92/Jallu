@@ -1404,3 +1404,5 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .gx-toast{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 110px);left:50%;transform:translateX(-50%);z-index:96;padding:10px 16px;border-radius:14px;background:rgba(7,11,20,.92);border:1px solid rgba(125,211,252,.25);color:#e0f2fe;font:500 14px Inter,system-ui,sans-serif;white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 html.calm-motion .gx-cur .pr,html.calm-motion .gx-trail{filter:none;box-shadow:none}
 @media (prefers-reduced-motion: reduce){.gx-cur .pr,.gx-trail{filter:none;box-shadow:none}}
+.gx-pill .gx-wake{position:absolute;left:0;bottom:0;height:2px;width:100%;background:#a5f3fc;transform-origin:left;transition:transform .15s linear}
+html.calm-motion .gx-pill .gx-wake{transition:none}

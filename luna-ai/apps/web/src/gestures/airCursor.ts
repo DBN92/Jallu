@@ -148,10 +148,11 @@ export class AirCursor {
 }
 
 /**
- * Liga o cursor só com intenção clara: mão aberta virada para o tablet, perto o bastante,
- * parada e mantida por WAKE.holdMs. Quem passa acenando ou com a mão solta no sofá não liga.
+ * Liga o cursor só com intenção clara: mão aberta virada para o tablet, com os dedos para cima,
+ * quase parada e mantida por WAKE.holdMs. Quem passa acenando não liga. Um quadro perdido no
+ * meio (reconhecedor indeciso) não zera a contagem.
  */
-export const WAKE = { holdMs: 1500, minScore: 0.75, minSize: 0.12, maxDrift: 0.05, missMs: 250 };
+export const WAKE = { holdMs: 1200, minScore: 0.6, minSize: 0.08, maxDrift: 0.08, missMs: 700 };
 
 export class PalmWake {
   private since: number | null = null;
@@ -161,6 +162,11 @@ export class PalmWake {
   reset() {
     this.since = null;
     this.anchor = null;
+  }
+
+  /** 0–1: quanto da mão aberta já foi segurado (para mostrar na tela) */
+  progress(now: number): number {
+    return this.since === null ? 0 : Math.min(1, (now - this.since) / WAKE.holdMs);
   }
 
   /** gesture/score do reconhecedor e os pontos da mão (0–1 na câmera); true = ligar */
