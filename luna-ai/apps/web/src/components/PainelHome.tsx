@@ -370,7 +370,7 @@ export function PainelHome(p: ModernHomeProps) {
         {car?.car && (
           <div className="pn-card pn-vac pn-car">
             <button className="pn-vac-main" onClick={() => navigate('/carro')}>
-              <img src="/carro/carro.svg" alt="" className="pn-car-img" />
+              <img src="/carro/carro.webp" alt="" className="pn-car-img" />
               <span className="pn-vac-txt">
                 <b>{car.car.nickname || car.car.model}</b>
                 <small title={`km atualizado ${sinceText(car.car.kmAt)}`}>{kmText(car.car.km)}</small>

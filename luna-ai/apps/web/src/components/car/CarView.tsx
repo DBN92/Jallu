@@ -116,8 +116,8 @@ function CarCard({ st, setOpen }: P) {
         <button onClick={() => setOpen({ k: 'info' })}>Editar</button>
       </div>
       <div className="cr-stage">
-        <div className="cr-shadow" />
-        <img className="cr-car" src="/carro/carro.svg" alt="" />
+        <img className="cr-car" src="/carro/carro.webp" alt="" />
+        <img className="cr-car cr-refl" src="/carro/carro.webp" alt="" aria-hidden="true" />
       </div>
       <div className="cr-name">
         <b>{c.nickname || c.model}</b>

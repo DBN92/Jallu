@@ -41,7 +41,7 @@ linhas `rgba(125,211,252,.12–.25)`, aviso `#fcd34d`, atrasado `#fca5a5`. Fonte
 
 - Ícones: `lucide-react`, traço 1.8. Nada de emoji como ícone de tela (só nos cartões
   que já usam: gatos, chip do celular).
-- Sem círculo atrás de imagem: sombra suave elíptica (`.cr-shadow`).
+- Sem círculo atrás de imagem: o carro (foto `/carro/carro.webp`) tem só o reflexo no chão (`.cr-refl`).
 - Tela inicial do tablet sem rolagem: widget novo cabe na coluna (ver `.pn-left.has-car`).
 - Textos curtos; o que não cabe ganha reticências, nunca quebra o layout.
 

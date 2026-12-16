@@ -653,7 +653,7 @@ html.painel .m-chip { background: #0d1424; }
 .pn-vac-btns button { padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(125, 211, 252, 0.3); color: #e0f2fe; font-size: 12.5px; font-weight: 600; }
 .pn-vac-btns button:disabled { opacity: 0.5; }
 /* Carro: o desenho do carro no lugar da foto do robô; a etiqueta “Carro” só aparece no celular */
-.pn-car-img { width: 64px; height: 40px; flex: none; object-fit: contain; filter: drop-shadow(0 0 1px rgba(165, 243, 252, 0.9)) drop-shadow(0 0 6px rgba(56, 189, 248, 0.35)); }
+.pn-car-img { width: 72px; height: 44px; flex: none; object-fit: contain; }
 .pn-rows .pn-row-car { display: none; }
 /* Com o carro, a coluna da esquerda aperta: giratório um pouco menor e a caixa de areia mais baixa
    (gato menor ao lado do nome), para caber tudo sem rolar no tablet deitado */
@@ -1026,9 +1026,10 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .cr-label { font-size: 11px; font-weight: 600; letter-spacing: 0.13em; text-transform: uppercase; color: rgba(224, 242, 254, 0.55); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cr-label i { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.7; }
 .cr-label button { text-transform: none; letter-spacing: 0; font-size: 12px; color: #a5f3fc; font-weight: 600; }
-.cr-stage { position: relative; height: 170px; }
-.cr-shadow { position: absolute; left: 50%; bottom: -18px; width: 290px; height: 70px; transform: translateX(-50%) scaleY(0.45); border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.75), rgba(56, 189, 248, 0.06) 70%, transparent); }
-.cr-car { position: absolute; left: 50%; bottom: 12px; width: min(250px, 88%); transform: translateX(-52%); filter: drop-shadow(0 0 1.2px rgba(165, 243, 252, 0.95)) drop-shadow(0 0 10px rgba(56, 189, 248, 0.35)) drop-shadow(0 14px 14px rgba(0, 0, 0, 0.6)); }
+.cr-stage { position: relative; height: 196px; overflow: hidden; }
+.cr-car { position: absolute; left: 50%; bottom: 46px; width: min(270px, 92%); transform: translateX(-50%); }
+/* Reflexo no chão: a mesma foto de cabeça para baixo, apagando rápido */
+.cr-refl { transform: translateX(-50%) translateY(100%) scaleY(-1); opacity: 0.32; pointer-events: none; -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.35) 18%, transparent 42%); mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.35) 18%, transparent 42%); }
 .cr-name { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 6px; }
 .cr-name b { font-size: 16px; font-weight: 600; }
 .cr-name span { font-size: 12.5px; color: rgba(203, 213, 225, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
