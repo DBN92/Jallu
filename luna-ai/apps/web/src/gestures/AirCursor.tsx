@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { Hand } from 'lucide-react';
 import { useSettings } from '../stores/settings';
-import { usePresenceStore } from '../hooks/usePresence';
+import { feedPresence, handNear, usePresenceStore } from '../hooks/usePresence';
 import { acquireCamera, cameraAvailable, releaseCamera } from '../lib/deviceCamera';
 import { errorMessage } from '../services/api';
 import { AirCursor, PalmWake, type AirEvent, type AirFrame, type Pt } from './airCursor';
@@ -166,6 +166,7 @@ export function useAirCursor(enabled: boolean) {
           await sleep(300);
           continue;
         }
+        feedPresence(v); // a vigia do app está parada enquanto a página usa a câmera
         let d;
         try {
           d = await tracker.analyze(v);
@@ -176,6 +177,8 @@ export function useAirCursor(enabled: boolean) {
         const t = Date.now();
         if (d.box) {
           lastHand = t;
+          // Mão grande na imagem = alguém bem na frente da tela (sai do descanso de tela)
+          if (d.box.h >= 0.15) handNear();
           // Mão na frente da tela conta como presença (a tela não escurece enquanto aponta)
           usePresenceStore.setState({ seenAt: t });
           if (mode === 'idle') lookUntil = Math.max(lookUntil, t + 3000);

@@ -7,6 +7,7 @@ import { GestureStabilizer, SENSITIVITY } from './stabilizer';
 import { cameraFrame, HandTracker, loadRecognizer } from './recognizer';
 import { acquireCamera, releaseCamera } from '../lib/deviceCamera';
 import { airActive } from './AirCursor';
+import { feedPresence } from '../hooks/usePresence';
 
 interface GestureToastState {
   toast: { text: string; ok: boolean; at: number } | null;
@@ -112,6 +113,7 @@ export function useGestureWatcher(enabled: boolean) {
             if (src === 'device') {
               const v = video as HTMLVideoElement | null; // preenchido em ensureDeviceCamera
               img = v && v.readyState >= 2 ? v : null;
+              if (v) feedPresence(v); // a presença do app fica parada enquanto a página usa a câmera
             }
             else img = await cameraFrame(src, ctrl.signal);
             if (!img) continue;

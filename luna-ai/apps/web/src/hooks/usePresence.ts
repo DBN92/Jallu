@@ -70,6 +70,52 @@ export function changedFraction(a: Uint8ClampedArray, b: Uint8ClampedArray): num
 }
 
 /**
+ * Quando a página está com a câmera (cursor no ar, gestos), a vigia de presença do app fica parada.
+ * Quem estiver usando a câmera passa os quadros aqui, e a presença continua: movimento conta como
+ * “tem gente”, movimento grande como “chegou perto” (sai do descanso de tela).
+ */
+let feedCtx: CanvasRenderingContext2D | null = null;
+let feedPrev: Uint8ClampedArray | null = null;
+let feedAt = 0;
+let feedBig = 0;
+export function feedPresence(video: HTMLVideoElement) {
+  const store = usePresenceStore;
+  const now = Date.now();
+  if (store.getState().status === 'desligado' || now - feedAt < 450 || video.readyState < 2) return;
+  if (now - feedAt > 3000) feedPrev = null; // quadro antigo demais: recomeça
+  feedAt = now;
+  if (!feedCtx) {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    feedCtx = c.getContext('2d', { willReadFrequently: true });
+  }
+  if (!feedCtx) return;
+  feedCtx.drawImage(video, 0, 0, W, H);
+  const cur = feedCtx.getImageData(0, 0, W, H).data;
+  const prev = feedPrev;
+  feedPrev = new Uint8ClampedArray(cur);
+  if (!prev) return;
+  const level = changedFraction(prev, cur);
+  const s = store.getState();
+  const patch: Partial<PresenceState> = { level, light: frameLight(cur) };
+  if (level > SEEN) {
+    patch.seenAt = now;
+    if (s.dimmed) s.setDimmed(false);
+  }
+  feedBig = level > NEAR ? feedBig + 1 : 0;
+  if (feedBig >= 2 && now - s.nearAt > 3000) patch.nearAt = now;
+  store.setState(patch);
+}
+
+/** Mão perto da câmera (vista pelo cursor/gestos): alguém está bem na frente da tela */
+export function handNear() {
+  const s = usePresenceStore.getState();
+  const now = Date.now();
+  if (now - s.nearAt > 3000) usePresenceStore.setState({ nearAt: now, seenAt: now });
+}
+
+/**
  * Presença pela câmera do aparelho: compara quadros bem pequenos (32×24) duas vezes por segundo.
  * Nada é gravado nem enviado. Movimento na frente “acorda” a tela; quando alguém chega perto,
  * sai do descanso de tela. Sem movimento por um tempo, escurece a tela (se escolhido nos ajustes).

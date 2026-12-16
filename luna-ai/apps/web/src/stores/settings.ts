@@ -104,7 +104,8 @@ export const useSettings = create<SettingsState>((set) => ({
   ambientMode: readLocal<boolean>('luna.ambientMode', true),
   voiceEngine: readLocal<'luna' | 'device'>('luna.voiceEngine', 'luna') === 'device' ? 'device' : 'luna',
   ambientSlides: ((v) => (Array.isArray(v) ? AMBIENT_SLIDES.filter((s) => v.includes(s)) : AMBIENT_DEFAULT))(readLocal<unknown>('luna.ambientSlides', null)),
-  presenceWake: readLocal<boolean>('luna.presenceWake', false),
+  // No app Android (tablet da parede) já vem ligado: sai do descanso de tela quando alguém chega perto
+  presenceWake: readLocal<boolean>('luna.presenceWake', typeof window !== 'undefined' && !!(window as unknown as { DiaAndroid?: { startPresence?: unknown } }).DiaAndroid?.startPresence),
   dimAfter: ((v) => ([0, 2, 5, 10, 30] as number[]).includes(v) ? v : 0)(readLocal<number>('luna.dimAfter', 0)),
   ambientDelay: ((v) => ((AMBIENT_DELAYS as readonly number[]).includes(v) ? v : 45))(readLocal<number>('luna.ambientDelay', 45)),
   tvMode: readLocal<TvModePref>('luna.tvMode', 'auto'),
