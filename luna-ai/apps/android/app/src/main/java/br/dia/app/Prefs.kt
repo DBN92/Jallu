@@ -77,4 +77,24 @@ class Prefs(ctx: Context) {
     var voiceProfiles: String
         get() = p.getString("voiceProfiles", "{}") ?: "{}"
         set(v) = p.edit().putString("voiceProfiles", v).apply()
+
+    /** Ponte do carro: ler o adaptador OBD2 por Bluetooth e mandar para a Luna */
+    var obdOn: Boolean
+        get() = p.getBoolean("obdOn", false)
+        set(v) = p.edit().putBoolean("obdOn", v).apply()
+
+    /** A cada quantos minutos (5, 10 ou 30) */
+    var obdEvery: Int
+        get() = p.getInt("obdEvery", 10)
+        set(v) = p.edit().putInt("obdEvery", v).apply()
+
+    /** Endereço Bluetooth do adaptador achado da última vez */
+    var obdMac: String
+        get() = p.getString("obdMac", "") ?: ""
+        set(v) = p.edit().putString("obdMac", v).apply()
+
+    /** Resultado da última leitura (JSON: at, ok, msg, name, rssi, battery, ecu) */
+    var obdLast: String
+        get() = p.getString("obdLast", "") ?: ""
+        set(v) = p.edit().putString("obdLast", v).apply()
 }

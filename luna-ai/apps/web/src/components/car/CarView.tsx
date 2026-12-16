@@ -6,6 +6,7 @@ import { FuelCard, FuelRecordSheet, FuelSheet } from './FuelSheet';
 import { CarInfoSheet, ItemSheet, KmSheet, PhotoSheet, RecordSheet, ServiceSheet } from './CarSheets';
 import { FuelCompareSheet } from './FuelCompare';
 import { ParkAutoSheet, ParkCard } from './Parking';
+import { ObdCard } from './ObdCard';
 
 type Open =
   | { k: 'km' }
@@ -63,6 +64,7 @@ export function CarView({ section = 'all', startKm = false }: { section?: CarSec
         <div className="cr-grid">
           <div style={{ minWidth: 0, display: 'grid', gap: 14 }}>
             <CarCard st={st} setOpen={setOpen} />
+            <ObdCard st={st} />
             <ParkCard st={st} onAuto={() => setOpen({ k: 'parkAuto' })} />
             <FuelCard st={st} onAdd={() => setOpen({ k: 'fuel' })} onOpen={(rec) => setOpen({ k: 'fuelRec', rec })} onCompare={() => setOpen({ k: 'compare' })} />
           </div>
@@ -77,6 +79,7 @@ export function CarView({ section = 'all', startKm = false }: { section?: CarSec
       ) : section === 'home' ? (
         <div className="cr-grid">
           <CarCard st={st} setOpen={setOpen} />
+          <ObdCard st={st} />
           <ParkCard st={st} onAuto={() => setOpen({ k: 'parkAuto' })} />
           <Metrics st={st} setOpen={setOpen} />
           <FuelCard st={st} onAdd={() => setOpen({ k: 'fuel' })} onOpen={(rec) => setOpen({ k: 'fuelRec', rec })} onCompare={() => setOpen({ k: 'compare' })} limit={2} />

@@ -1,0 +1,39 @@
+package br.dia.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ObdProtoTest {
+    @Test fun soLeitura() {
+        for (ok in listOf("ATZ", "ATRV", "0100", "0101", "03", "07", "0A", "01A6", "ATDPN")) assertTrue(ok, ObdProto.SAFE.matches(ok))
+        for (bad in listOf("04", "14FF00", "2E", "ATMA", "ATPP", "0100\r04")) assertFalse(bad, ObdProto.SAFE.matches(bad))
+        for ((cmd, _) in ObdProto.INIT + ObdProto.FULL) assertTrue(cmd, ObdProto.SAFE.matches(cmd))
+    }
+
+    @Test fun nomes() {
+        assertTrue(ObdProto.NAME.containsMatchIn("OBDII"))
+        assertTrue(ObdProto.NAME.containsMatchIn("Vgate iCar Pro"))
+        assertFalse(ObdProto.NAME.containsMatchIn("Galaxy Buds"))
+    }
+
+    @Test fun canais() {
+        assertEquals("fff1", ObdProto.short("0000FFF1-0000-1000-8000-00805F9B34FB"))
+        assertEquals("e7810a71-73ae-499d-8c15-faa9aef0c3f2", ObdProto.short("E7810A71-73AE-499D-8C15-FAA9AEF0C3F2"))
+        assertTrue(ObdProto.standard("2a00"))
+        assertFalse(ObdProto.standard("fff2"))
+        assertTrue(ObdProto.writeRank("fff2") < ObdProto.writeRank("ffe1"))
+        assertTrue(ObdProto.notifyRank("fff1") < ObdProto.notifyRank("abcd"))
+    }
+
+    @Test fun respostas() {
+        assertTrue(ObdProto.ecuAnswered("SEARCHING...\r41 00 BE 3E B8 13 \r\r>"))
+        assertFalse(ObdProto.ecuAnswered("SEARCHING...\rUNABLE TO CONNECT\r\r>"))
+        assertFalse(ObdProto.ecuAnswered("NO DATA\r>"))
+        assertEquals(12.6, ObdProto.voltage("12.6V\r>")!!, 0.001)
+        assertNull(ObdProto.voltage("?\r>"))
+        assertEquals("12.6V\r>", ObdProto.clean("ATRV", "ATRV\r12.6V\r>"))
+    }
+}

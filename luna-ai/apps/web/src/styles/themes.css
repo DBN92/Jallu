@@ -1046,6 +1046,11 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .cr-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #38bdf8, #a5f3fc); }
 .cr-bar.warn i { background: linear-gradient(90deg, #f59e0b, #fde68a); }
 .cr-bar.late i { background: linear-gradient(90deg, #f87171, #fecaca); }
+.cr-obd { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 4px; }
+.cr-obd-mil { font-size: 18px !important; font-weight: 500 !important; }
+.cr-obd-mil.ok { color: #86efac; }
+.cr-obd-mil.warn { color: #fcd34d; }
+.cr-obd-mil.late { color: #fca5a5; }
 .cr-two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-top: 10px; align-items: start; }
 .cr-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 8px 0; border-bottom: 1px solid rgba(125, 211, 252, 0.08); text-align: left; color: inherit; }
 .cr-row:last-child { border-bottom: 0; }

@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireAuth } from '../../middleware/auth';
+import { cookieOrToken, requireAuth } from '../../middleware/auth';
 import { AppError } from '../../lib/errors';
 import { checkJpeg, PRESETS } from './car.service';
 import { FUEL_KINDS } from './car.fuel';
+import { OBD_SAFE, parseObd } from './car.obd';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.');
 const text = (max: number) =>
@@ -85,6 +86,16 @@ const fuelBody = z.object({
 export async function carRoutes(app: FastifyInstance) {
   const { car } = app.services;
   app.get('/api/car', { preHandler: requireAuth }, async () => car.status());
+  // Ponte do carro: o app Luna do tablet manda as respostas cruas do adaptador OBD2 (só leitura)
+  const obdBody = z.object({
+    answers: z.array(z.object({ cmd: z.string().regex(OBD_SAFE, 'Pedido não permitido.'), out: z.string().max(4000) })).min(1).max(40),
+    name: z.string().trim().max(40).nullable().optional(),
+    rssi: z.number().int().min(-127).max(20).nullable().optional(),
+  });
+  app.post('/api/car/obd', { preHandler: cookieOrToken, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const b = obdBody.parse(req.body);
+    return { ok: true, obd: car.obdReport(parseObd(b.answers, { name: b.name ?? null, rssi: b.rssi ?? null })) };
+  });
   app.get('/api/car/summary', { preHandler: requireAuth }, async () => ({ summary: car.homeSummary() }));
   app.put('/api/car', { preHandler: requireAuth }, async (req) => car.setCar(carBody.parse(req.body)));
   app.post('/api/car/km', { preHandler: requireAuth }, async (req) => car.setKm(z.object({ km }).parse(req.body).km));

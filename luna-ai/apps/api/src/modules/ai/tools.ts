@@ -186,7 +186,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'car_status',
-    description: 'Carro do usuário: quilometragem, próximas manutenções (óleo, pneus, revisão, freios, seguro, IPVA...) com quanto falta, e gastos (total do ano e últimos serviços). Use para “quando é a próxima revisão?”, “quanto gastei com o carro?”.',
+    description: 'Carro do usuário: quilometragem, próximas manutenções (óleo, pneus, revisão, freios, seguro, IPVA...) com quanto falta, e gastos (total do ano e últimos serviços), mais o diagnóstico lido pelo adaptador OBD2 (bateria, luz de defeito, códigos, temperatura do motor). Use para “quando é a próxima revisão?”, “quanto gastei com o carro?”, “como está a bateria do carro?”, “o carro tem algum defeito?”. Códigos de defeito: explique em linguagem simples e sugira levar a uma oficina; não diga que é seguro ignorar.',
     parameters: { type: 'object', properties: {} },
   },
   {
@@ -618,6 +618,25 @@ export class ToolExecutor {
                   ultimos_abastecimentos: st.fuel.fills.slice(0, 4).map((f) => ({ data: f.date, litros: f.liters, combustivel: f.fuel, total: brl(f.total), preco_litro: brl(f.price), km: f.km, km_l: f.kmL, posto: f.place })),
                 }
               : 'nenhum abastecimento registrado',
+            diagnostico_obd2: st.obd?.last
+              ? {
+                  lido_em: st.obd.last.at,
+                  bateria_volts: st.obd.last.battery,
+                  bateria_fraca: st.obd.low,
+                  motor_ligado_na_leitura: st.obd.last.running,
+                  ultima_leitura_com_ignicao: st.obd.lastFull
+                    ? {
+                        em: st.obd.lastFull.at,
+                        luz_de_defeito: st.obd.lastFull.mil ? (st.obd.lastFull.mil.on ? 'acesa' : 'apagada') : 'não informou',
+                        codigos_guardados: st.obd.lastFull.stored,
+                        codigos_pendentes: st.obd.lastFull.pending,
+                        codigos_permanentes: st.obd.lastFull.permanent,
+                        temperatura_motor_c: st.obd.lastFull.coolant,
+                        bateria_com_motor_ligado: st.obd.lastFull.batteryEnd,
+                      }
+                    : 'o carro ainda não foi lido com a ignição ligada',
+                }
+              : 'sem leitura do adaptador OBD2 (a ponte do carro fica nos Ajustes do app Luna do tablet)',
             estacionado: st.parked ? { onde: st.parked.home ? 'em casa' : st.parked.distM != null ? `a ${(st.parked.distM / 1000).toFixed(1)} km de casa` : 'local guardado (casa não cadastrada)', quando: st.parked.at } : 'sem local guardado',
             ultimos_servicos: st.services.slice(0, 5).map((r) => ({ data: r.date, o_que: r.names.join(', '), km: r.km, valor: r.cost != null ? brl(r.cost) : null, onde: r.place })),
           },

@@ -32,6 +32,8 @@ import { GarageSettings } from '../components/GarageSettings';
 import { GestureSettings } from '../gestures/GestureSettings';
 import { SiriSettings } from '../components/SiriSettings';
 import { AndroidSettings } from '../components/AndroidSettings';
+import { CarBridgeSettings } from '../components/CarBridgeSettings';
+import { nativeObd } from '../lib/native';
 import { useWakeLog } from '../hooks/useWakeWord';
 import { nativeApp } from '../lib/native';
 
@@ -521,6 +523,12 @@ export default function SettingsPage() {
       <Section title="App Android (tablet)">
         <AndroidSettings />
       </Section>
+
+      {nativeObd() && (
+        <Section title="Ponte do carro (OBD2)">
+          <CarBridgeSettings />
+        </Section>
+      )}
 
       <Section title="Gravação das câmeras">
         <RecordingsSettings isAdmin={isAdmin} />

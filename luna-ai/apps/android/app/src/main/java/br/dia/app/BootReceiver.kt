@@ -17,6 +17,7 @@ import android.provider.Settings
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val prefs = Prefs(ctx)
+        if (prefs.url.isNotBlank() && prefs.obdOn) ObdService.start(ctx)
         if (prefs.url.isBlank() || (!prefs.autostart && !prefs.wake)) return
         val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (prefs.autostart && Settings.canDrawOverlays(ctx)) {

@@ -128,6 +128,7 @@ class MainActivity : Activity() {
         }
         // Versão nova no servidor? (no máximo a cada 3 h)
         AppUpdater.check(this, prefs)
+        if (prefs.obdOn && !ObdService.running) ObdService.start(this)
         // App em primeiro plano: o Android permite (re)ligar o microfone em segundo plano a partir daqui
         if (prefs.wake && hasMic()) ListenService.send(this, ListenService.ACTION_START)
     }
@@ -140,6 +141,12 @@ class MainActivity : Activity() {
     }
 
     private fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** Bluetooth para a ponte do carro (Android 12+: “Dispositivos próximos”; antes disso, localização) */
+    private fun requestObdPermissions() {
+        val missing = ObdService.perms().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 2) else ObdService.start(this)
+    }
 
     private fun requestRuntimePermissions() {
         val want = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
@@ -159,6 +166,7 @@ class MainActivity : Activity() {
             pendingPermission = null
         }
         if (prefs.wake && hasMic()) ListenService.send(this, ListenService.ACTION_START)
+        if (prefs.obdOn && ObdService.hasPerms(this)) ObdService.start(this)
     }
 
     /** Voltou o foco (fechou a cortina, um aviso, o teclado): esconde as barras de novo */
@@ -461,6 +469,48 @@ class MainActivity : Activity() {
                 .put("fullscreen", prefs.fullscreen)
                 .put("sensitivity", prefs.sensitivity)
                 .toString()
+        }
+
+        /** Ponte do carro (OBD2): situação para a tela de Configurações */
+        @JavascriptInterface
+        fun obdStatus(): String {
+            if (!allowed()) return "{}"
+            val ctx = this@MainActivity
+            val last = prefs.obdLast.takeIf { it.isNotBlank() }?.let { try { JSONObject(it) } catch (_: Exception) { null } }
+            return JSONObject()
+                .put("on", prefs.obdOn)
+                .put("every", prefs.obdEvery)
+                .put("ble", ObdService.bleAvailable(ctx))
+                .put("bleOn", ObdService.bleOn(ctx))
+                .put("perms", ObdService.hasPerms(ctx))
+                .put("token", prefs.token.isNotBlank())
+                .put("state", if (prefs.obdOn && ObdService.running) ObdService.state else "parado")
+                .put("next", if (prefs.obdOn && ObdService.running && ObdService.next > 0) ObdService.next else JSONObject.NULL)
+                .put("last", last ?: JSONObject.NULL)
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun setObd(on: Boolean, everyMin: Int) {
+            if (!allowed()) return
+            prefs.obdOn = on
+            if (everyMin in 5..60) prefs.obdEvery = everyMin
+            runOnUiThread {
+                if (!on) ObdService.stop(this@MainActivity)
+                else if (!ObdService.hasPerms(this@MainActivity)) requestObdPermissions()
+                else { ObdService.stop(this@MainActivity); ObdService.start(this@MainActivity) }
+            }
+        }
+
+        @JavascriptInterface fun obdNow() { if (allowed() && prefs.obdOn) runOnUiThread { if (ObdService.running) ObdService.now(this@MainActivity) else ObdService.start(this@MainActivity) } }
+
+        @JavascriptInterface
+        fun obdPermit() {
+            if (!allowed()) return
+            runOnUiThread {
+                if (!ObdService.hasPerms(this@MainActivity)) requestObdPermissions()
+                else if (!ObdService.bleOn(this@MainActivity)) try { startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)) } catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } catch (_: Exception) {} }
+            }
         }
 
         @JavascriptInterface fun setToken(token: String) { if (allowed() && (token.startsWith("luna_") || token.startsWith("dia_"))) prefs.token = token }

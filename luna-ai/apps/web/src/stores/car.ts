@@ -92,6 +92,26 @@ export interface CarParked {
   home: boolean;
 }
 export type BackSeatMode = 'auto' | 'on' | 'off';
+/** Leitura do adaptador OBD2 (ponte do carro no tablet) */
+export interface CarObd {
+  at: string;
+  name: string | null;
+  adapter: string | null;
+  rssi: number | null;
+  battery: number | null;
+  batteryEnd: number | null;
+  ecu: boolean;
+  running: boolean;
+  protocol: string | null;
+  mil: { on: boolean; count: number } | null;
+  stored: string[];
+  pending: string[];
+  permanent: string[];
+  coolant: number | null;
+  sinceClear: number | null;
+  withMil: number | null;
+  odometer: number | null;
+}
 export interface CarStatus {
   car: CarInfo | null;
   kmPerMonth: number;
@@ -101,6 +121,7 @@ export interface CarStatus {
   fuel?: CarFuelStats;
   parked?: CarParked | null;
   backSeat?: { mode: BackSeatMode; active: boolean };
+  obd?: { last: CarObd | null; lastFull: CarObd | null; low: boolean } | null;
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 

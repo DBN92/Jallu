@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { badRequest, notFound } from '../../lib/errors';
 import { completeFill, fuelStats, type CarFuelRecord, type CarFuelStats, type FuelKind } from './car.fuel';
+import type { CarObdReading } from './car.obd';
 
 export type CarIcon = 'droplet' | 'disc' | 'wrench' | 'brake' | 'battery' | 'shield' | 'file' | 'filter' | 'wind' | 'belt' | 'car';
 export type CarMode = 'both' | 'km' | 'date';
@@ -71,7 +72,20 @@ interface Store {
   parked?: CarParked | null;
   /** Aviso “Conferiu o banco de trás?” ao desconectar do carro. auto = só depois que a Luiza nascer */
   backSeat?: BackSeatMode;
+  /** Ponte do carro (OBD2 pelo tablet): última leitura e a última com o carro respondendo */
+  obd?: CarObdStore;
 }
+
+export interface CarObdStore {
+  last: CarObdReading | null;
+  /** Última leitura com a ignição ligada (códigos, motor) */
+  lastFull: CarObdReading | null;
+  /** Histórico curto da bateria (carro desligado) */
+  log: { at: string; v: number }[];
+}
+
+/** Bateria parada abaixo disso (duas leituras seguidas) = avisar */
+export const OBD_LOW_V = 12.0;
 
 export type BackSeatMode = 'auto' | 'on' | 'off';
 export interface CarParked {
@@ -118,6 +132,7 @@ export interface CarStatus {
   fuel: CarFuelStats;
   parked: CarParked | null;
   backSeat: { mode: BackSeatMode; active: boolean };
+  obd: { last: CarObdReading | null; lastFull: CarObdReading | null; low: boolean } | null;
   stats: { year: number; yearCost: number; perKm: number | null; byMonth: number[]; byKind: { name: string; cost: number }[] };
 }
 
@@ -297,6 +312,7 @@ export class CarService {
       fuel: fuelStats(this.s.fuel, today),
       parked: this.s.parked ?? null,
       backSeat: this.backSeat(),
+      obd: this.s.obd ? { last: this.s.obd.last, lastFull: this.s.obd.lastFull, low: this.obdLow() } : null,
       stats: {
         year,
         yearCost: Math.round(yearCost * 100) / 100,
@@ -527,6 +543,49 @@ export class CarService {
       else if (!it) unknown.push(w);
     }
     return { found, unknown };
+  }
+
+  private obdLow() {
+    const log = this.s.obd?.log ?? [];
+    return log.length >= 2 && log.slice(-2).every((e) => e.v < OBD_LOW_V);
+  }
+
+  /**
+   * Leitura nova da ponte do carro (tablet). Guarda, atualiza o km se o carro informar o hodômetro e
+   * avisa no celular: luz de defeito/código novo (uma vez por conjunto de códigos) e bateria fraca
+   * (duas leituras seguidas com o carro desligado, no máximo a cada 3 dias).
+   */
+  obdReport(r: CarObdReading) {
+    const o = (this.s.obd ??= { last: null, lastFull: null, log: [] });
+    const prevCodes = new Set([...(o.lastFull?.stored ?? []), ...(o.lastFull?.pending ?? []), ...(o.lastFull?.permanent ?? [])]);
+    o.last = r;
+    const today = this.today();
+    if (r.ecu) {
+      o.lastFull = r;
+      const codes = [...new Set([...r.stored, ...r.pending, ...r.permanent])].sort();
+      const fresh = codes.filter((c) => !prevCodes.has(c));
+      const key = `obd:${r.mil?.on ? 'mil' : ''}:${codes.join(',')}`;
+      if ((r.mil?.on || fresh.length) && !this.s.sent[key]) {
+        this.s.sent[key] = today;
+        const list = codes.length ? codes.join(', ') : 'sem código informado';
+        this.notify(r.mil?.on ? 'Luz de defeito acesa no carro' : `Código novo no carro: ${fresh.join(', ')}`, `${list}. Toque para ver; dá para perguntar à Luna o que significa.`, 'carro-obd');
+      }
+      if (r.odometer != null && this.s.car && r.odometer >= this.s.car.km && r.odometer - this.s.car.km < 20_000) {
+        this.s.car.km = r.odometer;
+        this.s.car.kmAt = this.now().toISOString();
+        this.logKm(today, r.odometer);
+      }
+    } else if (r.battery != null && !r.running) {
+      o.log.push({ at: r.at, v: r.battery });
+      if (o.log.length > 300) o.log = o.log.slice(-300);
+      const last = this.s.sent['obd-bat'];
+      if (this.obdLow() && (!last || daysBetween(last, today) >= 3)) {
+        this.s.sent['obd-bat'] = today;
+        this.notify('Bateria do carro fraca', `Está em ${r.battery.toLocaleString('pt-BR', { minimumFractionDigits: 1 })} V com o carro parado. Ande com ele um pouco ou carregue, para não ficar sem partida.`, 'carro-bateria');
+      }
+    }
+    this.save();
+    return this.status().obd;
   }
 
   /** Confere uma vez por dia (a partir das 9h) o que está chegando e avisa no celular */

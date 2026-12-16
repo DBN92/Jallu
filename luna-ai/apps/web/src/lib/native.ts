@@ -67,6 +67,11 @@ interface Bridge {
   openAppSettings(): void;
   changeServer(): void;
   update(): void;
+  /** Ponte do carro: o app lê o adaptador OBD2 por Bluetooth e manda para a Luna (app 1.0.33 em diante) */
+  obdStatus?(): string;
+  setObd?(on: boolean, everyMin: number): void;
+  obdNow?(): void;
+  obdPermit?(): void;
   /** Fala um aviso pelo tablet (app 1.0.4 em diante) */
   speak?(text: string): void;
 }
@@ -88,4 +93,29 @@ export interface NativeVoiceEvent {
   state: 'listening' | 'processing' | 'speaking' | 'idle' | 'error';
   heard: string;
   reply: string;
+}
+
+/** Situação da ponte do carro no app (ver obdStatus) */
+export interface NativeObd {
+  on: boolean;
+  every: number;
+  /** Bluetooth LE disponível e ligado */
+  ble: boolean;
+  bleOn: boolean;
+  perms: boolean;
+  token: boolean;
+  /** parado | procurando | conectando | lendo | enviando | esperando */
+  state: string;
+  next: number | null;
+  last: { at: number; ok: boolean; msg: string; name: string | null; rssi: number | null; battery: number | null; ecu: boolean } | null;
+}
+
+export function nativeObd(): NativeObd | null {
+  const b = nativeApp();
+  if (!b?.obdStatus) return null;
+  try {
+    return JSON.parse(b.obdStatus()) as NativeObd;
+  } catch {
+    return null;
+  }
 }

@@ -1,0 +1,44 @@
+package br.dia.app
+
+/**
+ * Ponte do carro: regras do adaptador OBD2 (ELM327) que não dependem do Bluetooth — testadas em ObdProtoTest.
+ * Só LEITURA: qualquer pedido fora da lista é recusado aqui e de novo no servidor (nunca o modo 04, apagar códigos).
+ */
+object ObdProto {
+    val SAFE = Regex("^(AT(Z|E0|L0|S1|H0|SP0|I|RV|DPN|AT1|ST[0-9A-F]{2})|01[0-9A-F]{2}|03|07|0A)$")
+    val NAME = Regex("obd|elm|v-?link|vgate|konnwei|icar|veepeak|carista|obdlink", RegexOption.IGNORE_CASE)
+
+    /** Pedidos com o carro desligado: só conhece o adaptador e a bateria; 0100 diz se o carro responde */
+    val INIT = listOf("ATZ" to 3000L, "ATE0" to 1500L, "ATL0" to 1500L, "ATS1" to 1500L, "ATH0" to 1500L, "ATSP0" to 1500L, "ATI" to 1500L, "ATRV" to 1500L, "0100" to 15000L)
+    /** Com o carro respondendo: protocolo, luz, códigos, motor, km e a bateria de novo (alternador) */
+    val FULL = listOf("ATDPN" to 1500L, "0101" to 4000L, "03" to 6000L, "07" to 6000L, "0A" to 6000L, "0105" to 4000L, "0131" to 4000L, "0121" to 4000L, "01A6" to 4000L, "ATRV" to 1500L)
+
+    /** UUID curto (fff1) para os padrões do Bluetooth; o longo nos demais */
+    fun short(uuid: String): String {
+        val m = Regex("^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$", RegexOption.IGNORE_CASE).find(uuid)
+        return (m?.groupValues?.get(1) ?: uuid).lowercase()
+    }
+
+    /** Serviços padrão (nome do aparelho, bateria…) não servem para conversar: 2a00–2aff */
+    fun standard(short: String) = Regex("^2a[0-9a-f]{2}$").matches(short)
+
+    /** Ordem de preferência: canal de resposta e canal de envio das cópias de ELM327 */
+    fun notifyRank(short: String) = listOf("fff1", "ffe1").indexOf(short).let { if (it < 0) 9 else it }
+    fun writeRank(short: String) = listOf("fff2", "ffe1", "fff1").indexOf(short).let { if (it < 0) 9 else it }
+
+    /** O carro respondeu ao 0100 (tem “41 00”) */
+    fun ecuAnswered(raw: String): Boolean {
+        if (Regex("NO DATA|UNABLE TO CONNECT|CAN ERROR|BUS ERROR|STOPPED", RegexOption.IGNORE_CASE).containsMatchIn(raw)) return false
+        return raw.replace(Regex("\\s"), "").uppercase().contains("4100")
+    }
+
+    /** "12.6V" → 12.6 */
+    fun voltage(raw: String): Double? {
+        val m = Regex("(\\d{1,2}[.,]\\d)\\s*V", RegexOption.IGNORE_CASE).find(raw) ?: return null
+        val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+        return if (v > 3 && v < 30) v else null
+    }
+
+    /** Tira o eco do pedido do começo da resposta */
+    fun clean(cmd: String, raw: String) = raw.replace(Regex("^" + Regex.escape(cmd) + "\\s*", RegexOption.IGNORE_CASE), "").trim()
+}
