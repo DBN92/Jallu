@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OBD_SAFE, parseObd } from '../src/modules/car/car.obd';
 import { CarService } from '../src/modules/car/car.service';
+import { estimateTank } from '../src/modules/car/car.obdfuel';
 import { makeApp, type TestCtx } from './helpers';
 
 const dirs: string[] = [];
@@ -193,5 +194,38 @@ describe('Ponte do carro: combustível', () => {
     expect(f?.supported).toBe(true);
     expect(f?.now?.pct).toBeCloseTo(40, 0);
     expect(f?.lastTrip).toBeNull();
+  });
+
+  it('tanque calculado: tanque cheio, abastecimento no meio e km rodados', () => {
+    const fills = [
+      { date: '2026-12-01', km: 9500, liters: 38, full: true },
+      { date: '2026-12-12', km: 10000, liters: 40, full: true },
+      { date: '2026-12-14', km: 10200, liters: 10, full: false },
+    ];
+    // 50 L cheio; 200 km a 12,5 = 16 L → 34 + 10 = 44; mais 150 km = 12 L → 32 L (64 %)
+    expect(estimateTank(fills, 10350, 50, 12.5)).toEqual({ pct: 64, liters: 32, from: '2026-12-12', km: 350 });
+    expect(estimateTank(fills.map((f) => ({ ...f, full: false })), 10350, 50, 12.5)).toBeNull();
+    expect(estimateTank(fills, 10350, 50, null)).toBeNull();
+    expect(estimateTank(fills, 10350, null, 12.5)).toBeNull();
+    // rodou mais que o tanque: não fica negativo
+    expect(estimateTank(fills, 12000, 50, 12.5)?.pct).toBe(0);
+  });
+
+  it('carro sem tanque no OBD: km anda sozinho pela ponte e o cartão mostra o calculado', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'car-fuel-'));
+    dirs.push(dir);
+    const car = new CarService(dir, 'America/Sao_Paulo', () => new Date('2026-12-16T12:00:00Z'));
+    car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, tankL: 50, km: 12000 });
+    car.addFuel({ date: '2026-12-01', km: 12000, liters: 45, total: 270, price: 6, fuel: 'gasolina', full: true, place: null });
+    car.addFuel({ date: '2026-12-12', km: 12500, liters: 40, total: 240, price: 6, fuel: 'gasolina', full: true, place: null });
+    car.obdReport(parseObd(fuelOn(null, 8287)));
+    const f = car.obdReport(parseObd(fuelOn(null, 8337)))!.fuel!;
+    expect(car.status().car!.km).toBe(12550);
+    expect(f.supported).toBe(false);
+    expect(f.now).toMatchObject({ pct: 92, liters: 46, calc: { from: '2026-12-12', km: 50 } });
+    expect(f.now!.rangeKm).toBe(575);
+    // apagaram os códigos (contador voltou): não mexe no km
+    car.obdReport(parseObd(fuelOn(null, 3)));
+    expect(car.status().car!.km).toBe(12550);
   });
 });

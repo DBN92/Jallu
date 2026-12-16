@@ -88,6 +88,8 @@ class ObdService : Service() {
     private var absentSince = 0L
     /** Desde quando está lendo de minuto em minuto (0 = ritmo normal) */
     private var fastSince = 0L
+    /** "Ler agora": pergunta ao carro mesmo com o motor desligado */
+    @Volatile private var forced = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -112,7 +114,7 @@ class ObdService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!prefs.obdOn) { stopSelf(); return START_NOT_STICKY }
-        if (intent?.action == ACTION_NOW) schedule(0)
+        if (intent?.action == ACTION_NOW) { forced = true; schedule(0) }
         return START_STICKY
     }
 
@@ -170,6 +172,7 @@ class ObdService : Service() {
             if (wl.isHeld) wl.release()
             busy = false
         }
+        forced = false
         result.put("at", System.currentTimeMillis())
         prefs.obdLast = result.toString()
         AppDiag.log("carro: ${result.optString("msg")}")
@@ -256,7 +259,7 @@ class ObdService : Service() {
                 gatt.discoverServices()
                 if (!waitFor(10_000) { link.services != -1 } || link.services != BluetoothGatt.GATT_SUCCESS) { lastErr = "não mostrou os canais"; continue }
                 state = "lendo"
-                val answers = talk(gatt, link)
+                val answers = talk(gatt, link, forced)
                 if (answers == null) { lastErr = "não respondeu"; continue }
                 state = "enviando"
                 val battery = firstVoltage(answers)
@@ -287,7 +290,7 @@ class ObdService : Service() {
     /** Liga o canal de resposta, descobre por onde mandar e faz as perguntas (só as da lista) */
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
-    private fun talk(gatt: BluetoothGatt, link: Link): JSONArray? {
+    private fun talk(gatt: BluetoothGatt, link: Link, force: Boolean): JSONArray? {
         data class Ch(val c: BluetoothGattCharacteristic, val short: String)
         val chars = gatt.services.flatMap { it.characteristics }.map { Ch(it, ObdProto.short(it.uuid.toString())) }.filter { !ObdProto.standard(it.short) }
         val notify = chars.filter { it.c.properties and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0 }.minByOrNull { ObdProto.notifyRank(it.short) } ?: return null
@@ -341,8 +344,12 @@ class ObdService : Service() {
             return ans
         }
         var ecu = false
+        var volts: Double? = null
         for ((cmd, ms) in ObdProto.INIT) {
+            // Motor desligado: não chama o carro (acordar as centrais gasta a bateria parada)
+            if (cmd == "0100" && !ObdPace.askCar(volts, force)) continue
             val a = ask(cmd, ms)
+            if (cmd == "ATRV") volts = a?.let { ObdProto.voltage(it) }
             if (cmd == "0100") ecu = a != null && ObdProto.ecuAnswered(a)
         }
         if (ecu) for ((cmd, ms) in ObdProto.FULL) ask(cmd, ms)

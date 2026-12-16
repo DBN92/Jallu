@@ -57,4 +57,11 @@ class ObdProtoTest {
         assertFalse(ObdPace.peekUseful(t + 60_000L, t))
         assertTrue(ObdPace.peekUseful(t + 5 * 60_000L, t))
     }
+
+    @Test fun poupaBateria() {
+        assertFalse(ObdPace.askCar(12.4, false))   // parado: só lê a bateria
+        assertTrue(ObdPace.askCar(14.0, false))    // motor ligado
+        assertTrue(ObdPace.askCar(12.4, true))     // "Ler agora"
+        assertTrue(ObdPace.askCar(null, false))    // não leu a tensão: pergunta
+    }
 }

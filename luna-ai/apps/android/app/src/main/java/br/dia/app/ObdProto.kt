@@ -66,6 +66,10 @@ object ObdPace {
     fun nextFull(running: Boolean, fastSince: Long, now: Long, everyMin: Int): Long =
         if (running && (fastSince <= 0 || now - fastSince < FAST_MAX_MS)) FAST_MS else everyMin.coerceIn(5, 60) * 60_000L
 
+    /** Bateria acima disso = motor ligado (alternador): só então chama o carro, a não ser no "Ler agora" */
+    const val WAKE_V = 13.0
+    fun askCar(volts: Double?, force: Boolean) = force || volts == null || volts >= WAKE_V
+
     /** Não vale espiar se a leitura completa já vem logo */
     fun peekUseful(nextFullAt: Long, now: Long) = nextFullAt - now > PEEK_MS + 30_000L
 }

@@ -502,7 +502,7 @@ class MainActivity : Activity() {
             }
         }
 
-        @JavascriptInterface fun obdNow() { if (allowed() && prefs.obdOn) runOnUiThread { if (ObdService.running) ObdService.now(this@MainActivity) else ObdService.start(this@MainActivity) } }
+        @JavascriptInterface fun obdNow() { if (allowed() && prefs.obdOn) runOnUiThread { ObdService.now(this@MainActivity) } }
 
         @JavascriptInterface
         fun obdPermit() {

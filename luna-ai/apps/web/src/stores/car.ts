@@ -120,7 +120,8 @@ export interface CarObd {
 /** Combustível pela ponte do carro (calculado no servidor) */
 export interface CarObdFuel {
   supported: boolean | null;
-  now: { at: string; pct: number; liters: number | null; rangeKm: number | null } | null;
+  /** calc: o carro não informa o tanque; calculado desde o último tanque cheio (data, km rodados depois) */
+  now: { at: string; pct: number; liters: number | null; rangeKm: number | null; calc?: { from: string; km: number } } | null;
   tankL: number | null;
   tankEstimated: boolean;
   lastTrip: { at: string; km: number; liters: number | null; cost: number | null } | null;
