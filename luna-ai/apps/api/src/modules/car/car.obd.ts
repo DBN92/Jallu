@@ -195,6 +195,7 @@ function fuelInfo(get: (cmd: string) => string | null) {
   const pids = maps.some((m) => m) ? maps.flatMap((m) => m ?? []) : null;
   const raw = get('012F');
   const fuel = raw != null && !noAnswer(raw) ? fuelLevel(raw) : null;
-  const fuelSupported = fuel != null ? true : maps[1] ? maps[1].includes('2F') : null;
+  // 2F fica na faixa 21–40: se o mapa do 0100 diz que o carro não tem essa faixa (bit 20), ele não informa o tanque
+  const fuelSupported = fuel != null ? true : maps[1] ? maps[1].includes('2F') : maps[0] ? (maps[0].includes('20') ? null : false) : null;
   return { fuel, fuelSupported, pids };
 }

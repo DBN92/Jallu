@@ -175,4 +175,23 @@ describe('Ponte do carro: combustível', () => {
     const f = car.obdReport(parseObd(fuelOn(null, 1000)))!.fuel;
     expect(f).toMatchObject({ supported: false, now: null, lastTrip: null });
   });
+
+  it('carro sem a faixa 21–40 (não responde 0120): não informa o tanque', () => {
+    const ans = fuelOn(null, 1000).map((x) =>
+      x.cmd === '0100' ? a('0100', '41 00 BE 3E B8 12 \r>') : x.cmd === '0120' ? a('0120', 'NO DATA\r>') : x,
+    );
+    expect(parseObd(ans)).toMatchObject({ fuel: null, fuelSupported: false });
+  });
+
+  it('informa o tanque mas não a distância: mostra o nível mesmo assim', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'car-fuel-'));
+    dirs.push(dir);
+    const car = new CarService(dir, 'America/Sao_Paulo', () => new Date('2026-12-16T12:00:00Z'));
+    car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, km: 12000 });
+    const ans = fuelOn(pct(40), 1000).map((x) => (x.cmd === '0131' ? a('0131', 'NO DATA\r>') : x));
+    const f = car.obdReport(parseObd(ans))!.fuel;
+    expect(f?.supported).toBe(true);
+    expect(f?.now?.pct).toBeCloseTo(40, 0);
+    expect(f?.lastTrip).toBeNull();
+  });
 });

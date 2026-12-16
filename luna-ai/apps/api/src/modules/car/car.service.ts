@@ -89,6 +89,8 @@ export interface CarObdStore {
   fuelLog?: ObdFuelPoint[];
   /** O carro informa o nível do tanque (null = ainda não sabemos) */
   fuelSupported?: boolean | null;
+  /** Último nível do tanque lido (mesmo quando o carro não informa a distância) */
+  fuelNow?: { at: string; fuel: number } | null;
 }
 
 /** Bateria parada abaixo disso (duas leituras seguidas) = avisar */
@@ -565,6 +567,7 @@ export class CarService {
       fillsKmL: fs.avgKmL,
       fillsMonthCost: fs.monthCost,
       month: today.slice(0, 7),
+      latest: o.fuelNow ?? null,
     });
   }
 
@@ -594,6 +597,7 @@ export class CarService {
         this.notify(r.mil?.on ? 'Luz de defeito acesa no carro' : `Código novo no carro: ${fresh.join(', ')}`, `${list}. Toque para ver; dá para perguntar à Luna o que significa.`, 'carro-obd');
       }
       if (r.fuelSupported != null) o.fuelSupported = r.fuelSupported;
+      if (r.fuel != null) o.fuelNow = { at: r.at, fuel: r.fuel };
       const dist = r.odometer ?? r.sinceClear;
       if (r.fuel != null && dist != null) o.fuelLog = addFuelPoint(o.fuelLog ?? [], { at: r.at, km: dist, src: r.odometer != null ? 'odo' : 'clr', fuel: r.fuel });
       if (r.odometer != null && this.s.car && r.odometer >= this.s.car.km && r.odometer - this.s.car.km < 20_000) {

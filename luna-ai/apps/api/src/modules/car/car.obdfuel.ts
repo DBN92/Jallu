@@ -75,6 +75,8 @@ export function obdFuelSummary(opts: {
   fillsMonthCost: number;
   /** "2026-12" */
   month: string;
+  /** Último nível lido, mesmo sem distância (carro sem hodômetro nem km desde a limpeza) */
+  latest?: { at: string; fuel: number } | null;
 }): ObdFuelSummary {
   const { log, price } = opts;
   const tank = opts.tankL ?? opts.tankEstimate;
@@ -96,7 +98,8 @@ export function obdFuelSummary(opts: {
   const liters = L(pct);
   const kmL = km >= AVG_KM && liters && liters > 0 && km / liters >= 3 && km / liters <= 30 ? r1(km / liters) : null;
 
-  const last = log[log.length - 1] ?? null;
+  const logLast = log[log.length - 1] ?? null;
+  const last = opts.latest && (!logLast || opts.latest.at > logLast.at) ? opts.latest : logLast;
   const useKmL = kmL ?? opts.fillsKmL;
   const nowL = last ? L(last.fuel) : null;
 
