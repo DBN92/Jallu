@@ -48,23 +48,16 @@ function hover(el: HTMLElement | null) {
 const targetAt = (x: number, y: number) =>
   (document.elementFromPoint(x * innerWidth, y * innerHeight) as HTMLElement | null)?.closest<HTMLElement>('.pn-key, button, a, [role="button"], label, input') ?? null;
 
-/** Executa o toque ou o arrasto no que estiver embaixo do cursor */
+/** Toque no que estiver embaixo do ponto onde a pinça fechou */
 function act(ev: AirEvent) {
   const el = targetAt(ev.x, ev.y);
-  const key = el?.closest<HTMLElement>('.pn-key');
-  const name = key?.querySelector('b')?.textContent?.trim() || 'Aparelho';
-  const tell = (k: HTMLElement, fallback: string) => setTimeout(() => toast(`${name} ${k.querySelector(':scope > span')?.textContent?.trim() || fallback}`), 700);
-  if (ev.type === 'tap') {
-    if (!el) return;
-    el.click();
-    if (key) tell(key, key.classList.contains('on') ? 'desligado' : 'ligado');
-    return;
-  }
-  if (!key) return toast('Arraste em cima de uma luz ou aparelho');
-  const want = ev.dir === 'right';
-  if (key.classList.contains('on') === want) return toast(`${name} já está ${want ? 'ligado' : 'desligado'}`);
-  key.click();
-  tell(key, want ? 'ligado' : 'desligado');
+  if (!el) return;
+  const key = el.closest<HTMLElement>('.pn-key');
+  const wasOn = key?.classList.contains('on');
+  el.click();
+  if (!key) return;
+  const name = key.querySelector('b')?.textContent?.trim() || 'Aparelho';
+  setTimeout(() => toast(`${name} ${key.querySelector(':scope > span')?.textContent?.trim() || (wasOn ? 'desligado' : 'ligado')}`), 700);
 }
 
 /**
@@ -266,8 +259,7 @@ export function AirCursorLayer() {
   const R = 17;
   const C = 2 * Math.PI * R;
   const f = frame;
-  const hint = !f?.hand ? 'mostre a mão para a câmera' : !f.pinch ? 'apontando · pinça para tocar' : 'solte para tocar ou arraste';
-  const dragging = !!(f?.pinch && f.progress >= 1 && f.from);
+  const hint = !f?.hand ? 'mostre a mão para a câmera' : 'aponte e faça uma pinça para tocar';
   // Fora da tela inicial há a barra de baixo: o aviso e a mão vão para cima
   const top = !document.querySelector('.pn-home');
   return createPortal(
@@ -281,19 +273,6 @@ export function AirCursorLayer() {
             Gestos ligados <small>· {hint}</small>
           </button>
           <HandMini points={points} top={top} />
-          {dragging && f && f.from && (
-            <>
-              <div
-                className="gx-trail"
-                style={{ left: Math.min(f.from.x, f.x) * innerWidth, top: f.from.y * innerHeight - 2, width: Math.abs(f.x - f.from.x) * innerWidth }}
-              />
-              {Math.abs(f.x - f.from.x) > 0.02 && (
-                <div className="gx-arrow" style={{ left: f.x * innerWidth + (f.x > f.from.x ? 18 : -70), top: f.from.y * innerHeight - 30 }}>
-                  {f.x > f.from.x ? 'ligar →' : '← desligar'}
-                </div>
-              )}
-            </>
-          )}
           {f?.hand && (
             <div className="gx-cur" style={{ transform: `translate(${f.x * innerWidth - 22}px, ${f.y * innerHeight - 22}px)` }}>
               <svg viewBox="-22 -22 44 44">

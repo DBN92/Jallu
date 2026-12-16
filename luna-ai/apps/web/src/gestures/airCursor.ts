@@ -1,19 +1,19 @@
 /**
- * Cursor no ar: transforma os pontos da mão (MediaPipe, 21 pontos) em cursor, pinça e arrasto.
+ * Cursor no ar: transforma os pontos da mão (MediaPipe, 21 pontos) em cursor e pinça.
  * Só cálculo, sem tela nem câmera (testável). Coordenadas da câmera e da tela vão de 0 a 1.
  *
  * Regras:
  * - O anel fica no ponto da pinça (entre a ponta do polegar e a do indicador).
- * - Pinça simples (fecha e abre, sem arrastar) = toque no lugar onde a pinça começou.
- *   Um piscar de um quadro só (menos de MIN_MS) não conta.
- * - Pinça + arrastar para o lado = “swipe” (direita liga, esquerda desliga).
+ * - Pinça simples = toque, na hora em que os dedos se fecham, no lugar onde a pinça começou.
+ *   Mexer a mão ou abrir os dedos depois não importa. Um toque por pinça: para tocar de novo,
+ *   abre e fecha outra vez. Um piscar de um quadro só (menos de MIN_MS) não conta.
  */
 export interface Pt {
   x: number;
   y: number;
 }
 
-export type AirEvent = { type: 'tap'; x: number; y: number } | { type: 'swipe'; dir: 'left' | 'right'; x: number; y: number };
+export type AirEvent = { type: 'tap'; x: number; y: number };
 
 export interface AirFrame {
   /** Há mão na imagem agora */
@@ -23,18 +23,16 @@ export interface AirFrame {
   pinch: boolean;
   /** 0–1: anel da pinça (completa assim que a pinça é firme) */
   progress: number;
-  /** Onde a pinça começou (para o rastro do arrasto) */
+  /** Onde a pinça começou (o toque vale ali) */
   from: Pt | null;
 }
 
 export const AIR = {
-  /** Pinça mais curta que isso é tremida do reconhecedor, não conta */
-  minMs: 90,
+  /** Quadros seguidos com a pinça para valer (1 quadro só é tremida do reconhecedor) */
+  minFrames: 2,
   /** Distância polegar–indicador dividida pelo tamanho da mão: abaixo disso é pinça; acima de OFF soltou */
-  pinchOn: 0.3,
-  pinchOff: 0.45,
-  /** Arrasto mínimo (fração da largura da tela) */
-  swipe: 0.1,
+  pinchOn: 0.35,
+  pinchOff: 0.5,
   /** Sem ver a mão por mais que isso: cancela a pinça */
   lostMs: 400,
   /** Área da câmera que vira a tela inteira (a mão não precisa ir até a borda da imagem) */
@@ -93,7 +91,7 @@ export class AirCursor {
   private fy = new OneEuro();
   private pos: Pt = { x: 0.5, y: 0.5 };
   private pinched = false;
-  private start: { t: number; p: Pt } | null = null;
+  private start: { t: number; p: Pt; n: number } | null = null;
   private done = false;
   private seenAt = Number.NEGATIVE_INFINITY;
   private hand = false;
@@ -119,18 +117,13 @@ export class AirCursor {
     const pinchNow = this.pinched ? r < AIR.pinchOff : r < AIR.pinchOn;
     if (pinchNow && !this.pinched) {
       this.pinched = true;
-      this.start = { t: now, p: { ...this.pos } };
+      this.start = { t: now, p: { ...this.pos }, n: 1 };
       this.done = false;
-    } else if (this.pinched && pinchNow && this.start && !this.done) {
-      const dx = this.pos.x - this.start.p.x;
-      const dy = this.pos.y - this.start.p.y;
-      if (now - this.start.t >= AIR.minMs && Math.abs(dx) >= AIR.swipe && Math.abs(dx) > 1.5 * Math.abs(dy)) {
-        event = { type: 'swipe', dir: dx > 0 ? 'right' : 'left', x: this.start.p.x, y: this.start.p.y };
-        this.done = true;
-      }
+    } else if (this.pinched && pinchNow && this.start && !this.done && ++this.start.n >= AIR.minFrames) {
+      // Pinça firme (2º quadro seguido): toca já, sem esperar soltar nem exigir a mão parada
+      event = { type: 'tap', x: this.start.p.x, y: this.start.p.y };
+      this.done = true;
     } else if (this.pinched && !pinchNow) {
-      const s = this.start;
-      if (s && !this.done && now - s.t >= AIR.minMs && dist(this.pos, s.p) < AIR.swipe * 0.6) event = { type: 'tap', x: s.p.x, y: s.p.y };
       this.release();
     }
     return { frame: this.frame(now), event };
@@ -148,7 +141,7 @@ export class AirCursor {
       x: this.pos.x,
       y: this.pos.y,
       pinch: this.pinched,
-      progress: this.start ? Math.min(1, (now - this.start.t) / AIR.minMs) : 0,
+      progress: this.start ? Math.min(1, this.start.n / AIR.minFrames) : 0,
       from: this.start && !this.done ? this.start.p : null,
     };
   }

@@ -25,48 +25,38 @@ describe('cursor no ar', () => {
     expect(toScreen({ x: 0.05, y: 2 })).toEqual({ x: 1, y: 1 });
   });
 
-  it('pinça simples = toque onde começou; tremida de um quadro não conta', () => {
+  it('pinça simples toca na hora em que os dedos fecham, no lugar onde começou', () => {
     const c = new AirCursor();
     let t = 0;
     c.push(hand(camX(0.3), 0.4, false), t);
-    c.push(hand(camX(0.3), 0.4, true), (t += 40));
-    expect(c.push(hand(camX(0.3), 0.4, false), (t += 40)).event).toBeNull(); // 40 ms: tremida
-    c.push(hand(camX(0.3), 0.4, true), (t += 60));
-    expect(c.push(hand(camX(0.3), 0.4, true), (t += 60)).event).toBeNull();
-    const up = c.push(hand(camX(0.3), 0.4, false), (t += 60)).event;
-    expect(up).toMatchObject({ type: 'tap' });
-    expect(up && Math.abs(up.x - 0.3)).toBeLessThan(0.01);
+    expect(c.push(hand(camX(0.3), 0.4, true), (t += 60)).event).toBeNull(); // 1º quadro: ainda confere
+    const ev = c.push(hand(camX(0.32), 0.43, true), (t += 60)).event; // 2º quadro: toca (mão mexeu um pouco)
+    expect(ev).toMatchObject({ type: 'tap' });
+    expect(ev && Math.abs(ev.x - 0.3)).toBeLessThan(0.01);
   });
 
-  it('pinça demorada e solta no lugar também é toque', () => {
+  it('um toque por pinça: segurar ou arrastar não toca de novo', () => {
     const c = new AirCursor();
     let t = 0;
-    for (let i = 0; i < 15; i++) c.push(hand(camX(0.5), 0.4, true), (t += 60));
-    expect(c.push(hand(camX(0.5), 0.4, false), (t += 60)).event?.type).toBe('tap');
-  });
-
-  it('pinça arrastada para a direita = ligar, uma vez só', () => {
-    const c = new AirCursor();
-    let t = 0;
-    c.push(hand(camX(0.3), 0.4, false), t);
-    for (let i = 0; i < 10; i++) c.push(hand(camX(0.3), 0.4, true), (t += 60));
     const evs = [];
-    for (let s = 0.3; s <= 0.55; s += 0.03) {
-      const r = c.push(hand(camX(s), 0.4, true), (t += 50));
+    for (let i = 0; i < 15; i++) {
+      const r = c.push(hand(camX(0.3 + i * 0.02), 0.4, true), (t += 60));
       if (r.event) evs.push(r.event);
     }
+    expect(c.push(hand(camX(0.6), 0.4, false), (t += 60)).event).toBeNull();
     expect(evs).toHaveLength(1);
-    expect(evs[0]).toMatchObject({ type: 'swipe', dir: 'right' });
-    expect(c.push(hand(camX(0.55), 0.4, false), (t += 60)).event).toBeNull(); // soltar depois não vira toque
+    // abriu e fechou de novo: outro toque
+    c.push(hand(camX(0.6), 0.4, true), (t += 60));
+    expect(c.push(hand(camX(0.6), 0.4, true), (t += 60)).event?.type).toBe('tap');
   });
 
-  it('arrastar para a esquerda = desligar', () => {
+  it('tremida de um quadro (pinça que some logo) não toca', () => {
     const c = new AirCursor();
     let t = 0;
-    for (let i = 0; i < 10; i++) c.push(hand(camX(0.6), 0.4, true), (t += 60));
-    let ev = null;
-    for (let s = 0.6; s >= 0.3; s -= 0.03) ev = ev ?? c.push(hand(camX(s), 0.4, true), (t += 50)).event;
-    expect(ev).toMatchObject({ type: 'swipe', dir: 'left' });
+    c.push(hand(camX(0.5), 0.4, false), t);
+    expect(c.push(hand(camX(0.5), 0.4, true), (t += 40)).event).toBeNull();
+    expect(c.push(hand(camX(0.5), 0.4, false), (t += 40)).event).toBeNull();
+    expect(c.push(hand(camX(0.5), 0.4, false), (t += 60)).event).toBeNull();
   });
 
   it('perdeu a mão no meio da pinça: cancela', () => {
