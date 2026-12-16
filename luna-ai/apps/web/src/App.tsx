@@ -26,6 +26,7 @@ import { DimOverlay } from './components/DimOverlay';
 import { usePresence } from './hooks/usePresence';
 import { useTv } from './stores/tv';
 import { GestureToast, useGestureToast, useGestureWatcher } from './gestures/useGestureWatcher';
+import { AirCursorLayer, useAirCursor } from './gestures/AirCursor';
 import { VacuumCelebration, useVacuumShow } from './components/VacuumCelebration';
 import { VacuumWaterReminder, useVacuumWaterShow } from './components/VacuumWaterReminder';
 import { LitterCelebration } from './components/LitterCelebration';
@@ -180,6 +181,7 @@ export default function App() {
     if (status === 'ready') void syncPushLabel();
   }, [status]);
   useGestureWatcher(status === 'ready');
+  useAirCursor(status === 'ready');
   usePresence(status === 'ready');
   useEffect(() => {
     nativeApp()?.setDim?.(false);
@@ -261,6 +263,7 @@ export default function App() {
     <BrowserRouter>
       {tvDevice && <BackToTv />}
       <GestureToast />
+      <AirCursorLayer />
       <RecadosLayer />
       <DimOverlay />
       <VacuumCelebration />

@@ -58,6 +58,8 @@ interface SettingsState {
   tvMode: TvModePref;
   /** Este aparelho analisa gestos de mão (câmeras com regras e/ou a câmera dele). */
   gestureWatch: boolean;
+  /** Cursor no ar: apontar com a mão e fazer pinça (câmera da frente deste aparelho) */
+  airCursor: boolean;
   /** Sensibilidade dos gestos neste aparelho */
   gestureSensitivity: Sensitivity;
   /** Tema visual deste aparelho */
@@ -84,6 +86,7 @@ interface SettingsState {
   setDimAfter: (v: number) => void;
   setTvMode: (v: TvModePref) => void;
   setGestureWatch: (v: boolean) => void;
+  setAirCursor: (v: boolean) => void;
   setGestureSensitivity: (v: Sensitivity) => void;
   setTheme: (v: ThemeId) => void;
   setCalmMotion: (v: boolean) => void;
@@ -106,6 +109,7 @@ export const useSettings = create<SettingsState>((set) => ({
   ambientDelay: ((v) => ((AMBIENT_DELAYS as readonly number[]).includes(v) ? v : 45))(readLocal<number>('luna.ambientDelay', 45)),
   tvMode: readLocal<TvModePref>('luna.tvMode', 'auto'),
   gestureWatch: readLocal<boolean>('luna.gestureWatch', false),
+  airCursor: readLocal<boolean>('luna.airCursor', false),
   gestureSensitivity: readLocal<Sensitivity>('luna.gestureSensitivity', 'normal'),
   theme: ((t) => (isTheme(t) ? t : DEFAULT_THEME))(readLocal<string>('luna.theme', DEFAULT_THEME)),
   calmMotion: readLocal<boolean>('luna.calmMotion', false),
@@ -174,6 +178,10 @@ export const useSettings = create<SettingsState>((set) => ({
   setGestureWatch: (gestureWatch) => {
     writeLocal('luna.gestureWatch', gestureWatch);
     set({ gestureWatch });
+  },
+  setAirCursor: (airCursor) => {
+    writeLocal('luna.airCursor', airCursor);
+    set({ airCursor });
   },
   setTvMode: (tvMode) => {
     writeLocal('luna.tvMode', tvMode);

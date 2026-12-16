@@ -53,6 +53,8 @@ export interface Detection {
   box: Box | null;
   /** Como foi achada: imagem inteira, seguindo a mão (zoom) ou procurando por partes */
   via: 'full' | 'track' | 'tile' | null;
+  /** Os 21 pontos da mão (0–1 na imagem inteira), para o cursor no ar */
+  points?: { x: number; y: number }[];
 }
 
 type Source = TexImageSource | ImageBitmap;
@@ -83,7 +85,7 @@ async function recognizeIn(img: Source, crop: Box | null): Promise<Detection> {
       const rank = (g ? 1 : 0) + (top?.score ?? 0) * 0.5;
       if (rank > bestRank) {
         bestRank = rank;
-        best = { gesture: g, score: g ? (top?.score ?? 0) : 0, box, via: null };
+        best = { gesture: g, score: g ? (top?.score ?? 0) : 0, box, via: null, points: pts.map((p) => ({ x: c.x + p.x * c.w, y: c.y + p.y * c.h })) };
       }
     });
     return best;

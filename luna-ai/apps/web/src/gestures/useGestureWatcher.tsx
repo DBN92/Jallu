@@ -6,6 +6,7 @@ import { useSettings } from '../stores/settings';
 import { GestureStabilizer, SENSITIVITY } from './stabilizer';
 import { cameraFrame, HandTracker, loadRecognizer } from './recognizer';
 import { acquireCamera, releaseCamera } from '../lib/deviceCamera';
+import { airActive } from './AirCursor';
 
 interface GestureToastState {
   toast: { text: string; ok: boolean; at: number } | null;
@@ -104,6 +105,8 @@ export function useGestureWatcher(enabled: boolean) {
         status(`analisando ${sources.length} ${sources.length === 1 ? 'câmera' : 'câmeras'}`);
         for (const src of sources) {
           if (!alive) break;
+          // Cursor no ar em uso: a câmera do aparelho é dele (a mão aberta e a pinça não viram regra)
+          if (src === 'device' && airActive()) continue;
           try {
             let img: TexImageSource | ImageBitmap | null = null;
             if (src === 'device') {
@@ -119,7 +122,8 @@ export function useGestureWatcher(enabled: boolean) {
             let st = stabilizers.get(src);
             if (!st) stabilizers.set(src, (st = new GestureStabilizer(SENSITIVITY[sensitivity])));
             const g = st.push(d.gesture, d.score, Date.now());
-            if (g) void fire(g, src);
+            // Com o cursor no ar ligado, a mão aberta na câmera do aparelho é o “liga gestos”, não regra
+            if (g && !(src === 'device' && g === 'open_palm' && useSettings.getState().airCursor)) void fire(g, src);
           } catch {
             /* câmera sem imagem agora: segue para a próxima */
           }

@@ -7,6 +7,7 @@ import { useDevices } from '../stores/devices';
 import { useSettings } from '../stores/settings';
 import { Button, Toggle } from '../components/ui';
 import { useGestureToast } from './useGestureWatcher';
+import { useAir } from './AirCursor';
 import { cameraFrame, HandTracker, type Detection } from './recognizer';
 import { acquireCamera, cameraAvailable, releaseCamera } from '../lib/deviceCamera';
 import type { Sensitivity } from './stabilizer';
@@ -23,6 +24,9 @@ const selectClass = 'w-full rounded-sm border border-white/10 bg-ink-900 px-3 py
 export function GestureSettings({ isAdmin }: { isAdmin: boolean }) {
   const watch = useSettings((s) => s.gestureWatch);
   const setWatch = useSettings((s) => s.setGestureWatch);
+  const air = useSettings((s) => s.airCursor);
+  const setAir = useSettings((s) => s.setAirCursor);
+  const airStatus = useAir((s) => s.status);
   const status = useGestureToast((s) => s.status);
   const sensitivity = useSettings((s) => s.gestureSensitivity);
   const setSensitivity = useSettings((s) => s.setGestureSensitivity);
@@ -73,6 +77,16 @@ export function GestureSettings({ isAdmin }: { isAdmin: boolean }) {
         Faça um gesto e segure por ~1 segundo: a Luna executa a ação. O reconhecimento roda <b>no aparelho</b> (nenhuma imagem vai para a internet). Ligue a análise no aparelho que fica sempre com a Luna
         aberta (ex.: o Android da parede).
       </p>
+      <div className="flex items-center justify-between gap-3 rounded-sm border border-cyan-300/15 bg-cyan-400/5 px-3 py-2.5">
+        <div className="min-w-0">
+          <p className="text-sm">Cursor no ar (câmera deste aparelho)</p>
+          <p className="text-xs text-white/45">
+            Mão aberta por 1 s liga. Aponte e faça a pinça (polegar + indicador) por meio segundo: soltar = tocar; arrastar → liga e ← desliga a luz. Desliga sozinho após 30 s sem mão.
+          </p>
+          {cameraAvailable() ? <p className="text-xs text-white/40">Estado: {airStatus}</p> : <p className="text-xs text-amber-200/80">Precisa do app Android da Luna (ou endereço https) para usar a câmera.</p>}
+        </div>
+        <Toggle label="Cursor no ar neste aparelho" checked={air} onChange={setAir} disabled={!cameraAvailable()} />
+      </div>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm">Analisar gestos neste aparelho</p>
