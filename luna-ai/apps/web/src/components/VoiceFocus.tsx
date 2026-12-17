@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { AssistantState } from '@luna/shared';
 import { STATE_LABEL } from '../lib/text';
 import { LunaOrb } from './LunaOrb';
+import { VoiceAurora } from './VoiceAurora';
 
 /**
  * Conversa por voz em tela cheia: a onda cresce e ocupa a tela enquanto você fala com a Luna,
@@ -30,7 +31,7 @@ export function VoiceFocus({
   onClose: () => void;
 }) {
   const [mounted, setMounted] = useState(open);
-  // Tema Céu: bolha leve no lugar do globo de partículas
+  // Temas Céu e Painel: bolha de luz (Aurora) no lugar do globo de partículas
   const lite = ['ceu', 'painel'].includes(useSettings((s) => s.theme));
   const [leaving, setLeaving] = useState(false);
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
@@ -72,7 +73,7 @@ export function VoiceFocus({
       <div className={`flex w-full flex-1 items-center justify-center gap-6 px-6 pt-safe pb-safe ${landscape ? 'flex-row' : 'flex-col'}`}>
         <div className="focus-orb">
           {lite ? (
-            <button className={`sky-orb ${state}`} style={{ width: size * 0.5, height: size * 0.5 }} onClick={onOrb} aria-label="Luna" />
+            <VoiceAurora state={state} levelRef={levelRef} size={Math.round(size * 0.8)} onClick={onOrb} />
           ) : (
             <LunaOrb state={state} levelRef={levelRef} size={size} onClick={onOrb} />
           )}

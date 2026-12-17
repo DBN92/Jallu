@@ -492,6 +492,9 @@ html.sky.calm-motion:not([data-theme='hud']) :is(.m-card, .dock-bg, .m-chip) { -
 @keyframes sky-orb-idle { 50% { transform: scale(1.04); } }
 @keyframes sky-orb-beat { 50% { transform: scale(1.12); } }
 html.calm-motion .sky-orb { animation: none !important; }
+.voice-aurora { display: block; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.voice-aurora:focus-visible { outline: 2px solid #a5f3fc; outline-offset: -12%; }
+.voice-aurora canvas { display: block; }
 
 /* ---------------- Tela inicial minimalista do tema Céu ---------------- */
 html.sky-home-on .dock-nav { display: none; }
