@@ -26,6 +26,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
   openai: 'OpenAI',
   'luna-nlu': 'Luna (local)',
   'openai-realtime': 'Voz em tempo real',
+  'gemini-realtime': 'Voz em tempo real',
 };
 
 /**

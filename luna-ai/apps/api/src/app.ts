@@ -20,6 +20,7 @@ import { HomeAssistantWsClient } from './integrations/home-assistant/ws-client';
 import { OllamaProvider } from './integrations/ollama/ollama.provider';
 import { OpenAIProvider } from './integrations/openai/openai.provider';
 import { OpenAIVoiceClient } from './integrations/openai/realtime.client';
+import { GeminiLiveClient } from './integrations/gemini/live.client';
 import { AuthService } from './modules/auth/auth.service';
 import { authRoutes } from './modules/auth/auth.routes';
 import { ActionLogService } from './modules/devices/action-log.service';
@@ -101,7 +102,7 @@ export interface AppDeps {
   env: Env;
   db?: Db;
   /** fetch usado pelas integrações externas (substituível em testes) */
-  fetch?: { ha?: FetchLike; ollama?: FetchLike; openai?: FetchLike; weather?: FetchLike; tuya?: FetchLike; news?: FetchLike; systems?: FetchLike };
+  fetch?: { ha?: FetchLike; ollama?: FetchLike; openai?: FetchLike; gemini?: FetchLike; weather?: FetchLike; tuya?: FetchLike; news?: FetchLike; systems?: FetchLike };
   systemctlShow?: ShowFn;
   /** Testes: motor de rostos falso, sem modelos nem ffmpeg */
   faces?: FacesDeps & { ffmpeg?: () => string | null };
@@ -151,6 +152,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     deps.fetch?.openai,
     groq ? { baseUrl: env.GROQ_BASE_URL, apiKey: env.GROQ_API_KEY, model: env.GROQ_TRANSCRIBE_MODEL, label: 'Groq' } : null,
   );
+  const gemini = new GeminiLiveClient(env.GEMINI_API_KEY, env.GEMINI_LIVE_MODEL, deps.fetch?.gemini);
   const tools = new ToolExecutor(devices, weather, memory, settings, automations, env.TZ);
   const hub = new RealtimeHub();
   const cameras = new CamerasService(
@@ -398,7 +400,7 @@ function buildServices(env: Env, db: Db, deps: AppDeps, log: FastifyInstance['lo
     if (piper.available) void piper.speak(text).catch(() => undefined);
   };
   if (!deps.disableWatchTimer) siri.startPrewarm((t) => piper.speak(t), () => piper.available, env.TZ);
-  return { db, news, systems, backup, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, vacuumWater, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, tuyaLocal, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, tools, hub, chat, auth };
+  return { db, news, systems, backup, car, luiza, serverInfo, files, faces, litter, catPhotos, washer, siri, ha, haWs, actionLogs, devices, vacuumPhotos, vacuumWater, photos: new PhotoAlbum(dataDir), recados, lists, push, people, piper, cameras, directCameras, webCameras, tuya, tuyaLocal, go2rtc, tvDuck, tvPanel, recordings, gestures, watches, weather, memory, settings, automations, ollama, openai, voice, gemini, tools, hub, chat, auth };
 }
 
 export type Services = ReturnType<typeof buildServices>;

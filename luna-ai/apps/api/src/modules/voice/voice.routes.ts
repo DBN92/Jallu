@@ -6,6 +6,7 @@ import { AppError } from '../../lib/errors';
 import { truncate } from '../../lib/text';
 import { TOOL_DEFINITIONS } from '../ai/tools';
 import { buildSystemPrompt } from '../ai/prompt';
+import { GEMINI_VOICES, toFunctionDeclarations } from '../../integrations/gemini/live.client';
 
 /**
  * Na voz em tempo real, os comandos que só a Luna conhece (câmeras, listas, recados, lava e seca,
@@ -22,12 +23,17 @@ const LUNA_COMMAND = {
 const VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
 
 export async function voiceRoutes(app: FastifyInstance) {
-  const { voice, settings, memory, tools, chat } = app.services;
+  const { voice, gemini, settings, memory, tools, chat } = app.services;
+  // Qual serviço faz a voz em tempo real (auto: Gemini se houver a chave, senão OpenAI)
+  const pick = app.env.VOICE_REALTIME_PROVIDER;
+  const provider: 'openai' | 'gemini' = pick === 'gemini' || (pick === 'auto' && gemini.configured) ? 'gemini' : 'openai';
+  const realtimeReady = provider === 'gemini' ? gemini.configured : voice.configured;
 
   app.get('/api/voice/capabilities', { preHandler: requireAuth }, async () => ({
-    realtime: voice.configured,
+    realtime: realtimeReady,
+    realtimeProvider: provider,
     cloudTranscription: voice.transcribeConfigured,
-    realtimeVoices: VOICES,
+    realtimeVoices: provider === 'gemini' ? GEMINI_VOICES : VOICES,
   }));
 
   /**
@@ -46,12 +52,23 @@ export async function voiceRoutes(app: FastifyInstance) {
       cloud: true,
       voice: true,
     });
-    return voice.createRealtimeSecret({
-      instructions: `${instructions}\nFale com voz calorosa e natural, em português do Brasil. Seja breve: respostas faladas de no máximo 2 ou 3 frases, a menos que o usuário peça detalhes. Se o usuário só agradecer ou se despedir, responda apenas algo curto como “De nada!”: a conversa termina em seguida.${wakeWord ? ' O usuário chama você dizendo "Luna"; ignore a palavra de chamada e responda ao pedido.' : ''}`,
+    const fullInstructions = `${instructions}\nFale com voz calorosa e natural, em português do Brasil. Seja breve: respostas faladas de no máximo 2 ou 3 frases, a menos que o usuário peça detalhes. Se o usuário só agradecer ou se despedir, responda apenas algo curto como “De nada!”: a conversa termina em seguida.${wakeWord ? ' O usuário chama você dizendo "Luna"; ignore a palavra de chamada e responda ao pedido.' : ''}`;
+    const fns = [...TOOL_DEFINITIONS.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters })), LUNA_COMMAND];
+    if (provider === 'gemini') {
+      return gemini.createSession({
+        // No Gemini o chamado “Luna” não segura a resposta: tudo que for dito na sessão é respondido
+        instructions: `${fullInstructions} Responda sempre em português do Brasil. Ao usar uma ferramenta, espere o resultado antes de dizer que fez.`,
+        voice: GEMINI_VOICES.includes(s.realtimeVoice) ? s.realtimeVoice : 'Kore',
+        tools: toFunctionDeclarations(fns),
+      });
+    }
+    const r = await voice.createRealtimeSecret({
+      instructions: fullInstructions,
       wakeWord,
       voice: VOICES.includes(s.realtimeVoice) ? s.realtimeVoice : 'marin',
-      tools: [...TOOL_DEFINITIONS.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters })), LUNA_COMMAND],
+      tools: fns,
     });
+    return { provider: 'openai' as const, ...r };
   });
 
   /** O navegador repassa chamadas de função da sessão Realtime; o backend valida e executa. */
@@ -84,7 +101,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (!conversationId) {
       conversationId = (await app.db.conversation.create({ data: { userId: req.user!.id, title: `🎙️ ${truncate(body.text, 55)}` } })).id;
     }
-    await app.db.message.create({ data: { conversationId, role: body.role, content: body.text, channel: 'voice', provider: body.role === 'assistant' ? 'openai-realtime' : null } });
+    await app.db.message.create({ data: { conversationId, role: body.role, content: body.text, channel: 'voice', provider: body.role === 'assistant' ? `${provider}-realtime` : null } });
     await app.db.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
     return { conversationId };
   });

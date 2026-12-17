@@ -16,7 +16,7 @@
                                │        │  ├─ WeatherService (cache) ─▶ Open-Meteo
                                │        │  └─ Prisma ─▶ SQLite (/DATA/AppData/luna-ai/luna.db)
                                │        └──────────────────────────────────────────────────────┘
-                               └──▶ OpenAI Realtime (token efêmero emitido pelo backend)
+                               └──▶ OpenAI Realtime ou Gemini Live (token efêmero emitido pelo backend)
 ```
 
 ## Fluxo de um comando (“Oi, Luna, acenda a luz da sala”)

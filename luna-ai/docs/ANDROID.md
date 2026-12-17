@@ -48,7 +48,7 @@ Para gerar uma versão nova, use `scripts/android-build.sh`. O script precisa do
 | Etapa | Onde roda | Custo |
 |---|---|---|
 | Escutar a palavra “Oi, Luna” continuamente | Reconhecimento de fala do **Chrome** (Android) | Gratuito |
-| Conversa depois do chamado | OpenAI Realtime (voz em tempo real) **ou** modo básico | Só durante a conversa |
+| Conversa depois do chamado | OpenAI Realtime ou Gemini Live (voz em tempo real) **ou** modo básico | Só durante a conversa |
 | Encerrar a conversa | Automático após **30 s** sem fala | — |
 
 A sessão da OpenAI **não** fica aberta o tempo todo: ela abre ao ouvir “Oi, Luna” (com um sinal sonoro) e fecha sozinha.

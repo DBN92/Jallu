@@ -12,7 +12,7 @@
 | Autorização da IA | Lista fechada de ferramentas; domínios controláveis fixos; cada dispositivo precisa estar autorizado para a IA; comandos coletivos só atingem dispositivos autorizados. |
 | Prompt injection | Regras no prompt de sistema + o mais importante: **o backend valida toda ação** independentemente do que o modelo disser. Ferramentas desconhecidas são recusadas. |
 | Sem shell | Não existe nenhum caminho de código que execute comandos sugeridos pela IA. |
-| Segredos | Somente no `.env` do servidor (permissão 600). O navegador recebe apenas tokens efêmeros da OpenAI Realtime (10 min). Logs com `cookie`/`authorization` redigidos. |
+| Segredos | Somente no `.env` do servidor (permissão 600). O navegador recebe apenas tokens efêmeros da OpenAI Realtime (10 min) ou do Gemini Live (uso único, 1 min para abrir, configuração travada pelo servidor). No Gemini grátis o áudio da conversa vai para o Google, que pode usá-lo para melhorar os produtos dele. Logs com `cookie`/`authorization` redigidos. |
 | Cabeçalhos | Helmet com CSP restritiva (`script-src 'self'`), `Permissions-Policy` (microfone e GPS só na própria origem). |
 | Privacidade | Coordenadas do GPS não são persistidas; são arredondadas (~1 km) para a consulta ao clima. Memórias só vão para a nuvem se o usuário permitir. Transcrição na nuvem desativada por padrão. Service worker não armazena respostas da API. |
 | Memória | Só salva quando pedido explicitamente; recusa senhas, CPF e cartões. |

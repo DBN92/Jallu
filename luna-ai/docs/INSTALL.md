@@ -52,6 +52,7 @@ Edite o `.env` (veja todos os campos comentados em `.env.example`):
 | `HA_TOKEN` | HA › seu perfil › **Segurança** › *Tokens de acesso de longa duração* › Criar. Para criar automações, use um usuário **administrador** do HA. |
 | `OLLAMA_URL` / `OLLAMA_MODEL` | IA local. Modelo com *tools*: `qwen2.5:3b` (recomendado no Mac mini 2012) ou `qwen2.5:1.5b` (mais rápido) |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | IA em nuvem, voz em tempo real e transcrição. Opcional. |
+| `GEMINI_API_KEY` / `GEMINI_LIVE_MODEL` | Voz em tempo real pelo Gemini Live (grátis; no plano grátis o Google pode usar o áudio). Com a chave, passa a ser a voz em tempo real (`VOICE_REALTIME_PROVIDER=openai` volta para a OpenAI). Opcional. |
 | `LUNA_AI_MODE` | `local`, `cloud` ou `hybrid` (padrão; cada usuário pode trocar no app) |
 | `LUNA_PUBLIC_URL` | `https://luna.seudominio.com` |
 | `LUNA_AI_AUTO_AUTHORIZE_DOMAINS` | Domínios autorizados automaticamente para a IA ao serem descobertos (padrão: `light`) |

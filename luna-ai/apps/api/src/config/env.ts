@@ -65,6 +65,15 @@ const envSchema = z.object({
   GROQ_VISION_MODEL: z.string().default('meta-llama/llama-4-scout-17b-16e-instruct'),
   GROQ_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
 
+  /**
+   * Gemini Live (Google): conversa por voz em tempo real, com plano grátis. No plano grátis o Google pode
+   * usar o áudio para melhorar os produtos dele. Chave em aistudio.google.com › Get API key.
+   */
+  GEMINI_API_KEY: z.string().default(''),
+  GEMINI_LIVE_MODEL: z.string().default('gemini-live-1'),
+  /** Voz em tempo real: auto = Gemini se houver GEMINI_API_KEY, senão OpenAI */
+  VOICE_REALTIME_PROVIDER: z.enum(['auto', 'openai', 'gemini']).default('auto'),
+
   LUNA_AI_MODE: z.enum(['local', 'cloud', 'hybrid']).default('hybrid'),
   /** Modo híbrido: segundos (em ms) que o modelo local tem para começar a responder antes de passar para a OpenAI */
   LUNA_HYBRID_LOCAL_TIMEOUT_MS: z.coerce.number().int().min(3000).default(20_000),

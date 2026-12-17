@@ -1,6 +1,6 @@
 # Conversa por voz melhor com a Luna
 
-- **Data:** 2026-12-17 · **Status:** diagnóstico · **Projeto:** luna-ai
+- **Data:** 2026-12-17 · **Status:** teste do Gemini Live pronto, falta testar no aparelho · **Projeto:** luna-ai
 - **Pedido (palavras do Daniel):** "Eu queria uma melhor comunicação com áudio". O que incomoda:
   "Tudo" — ela não entende direito, a voz soa robótica, demora para responder e o "Oi, Luna" falha.
 - Pergunta anterior: usar o FreeLLMAPI para não pagar tokens.
@@ -32,6 +32,44 @@ Docker, serviço pago no básico, escuta no iPhone em segundo plano (o iOS não 
    resposta, tempo até a resposta e até a voz, e quais peças estão configuradas.
 2. Com os números, atacar na ordem do maior incômodo: chamado, entendimento, demora, voz. Cada etapa com
    prévia/ficha própria se mudar tela, e teste antes/depois com o mesmo diagnóstico.
+
+## Etapa 1: teste do Gemini Live (pedido em 2026-12-17: "Sim, prepara o teste do Gemini Live")
+Decisão do Daniel: testar a conversa direta por áudio do Google (grátis), sabendo que no plano grátis o
+Google recebe o áudio e pode usar para melhorar os produtos dele.
+
+**Critérios do teste**
+- [x] Liga só com `GEMINI_API_KEY` no `.env`; sem a chave, tudo continua como hoje (OpenAI ou voz básica).
+- [x] A chave nunca sai do servidor: o tablet recebe um token temporário de uso único, com a configuração
+      travada pelo servidor (modelo, instruções e ferramentas).
+- [x] Mesmas ferramentas da voz em tempo real atual, executadas e validadas pelo servidor
+      (`/api/voice/tools`); portão continua fora.
+- [x] Fala em português do Brasil, com transcrição salva no histórico como hoje.
+- [ ] No tablet: "Oi, Luna" → conversa com o Gemini → volta ao chamado depois de 30 s sem fala.
+
+**Plano técnico**
+- API: `integrations/gemini/live.client.ts` cria o token temporário (REST `auth_tokens`); `voice.routes.ts`
+  escolhe o provedor (`VOICE_REALTIME_PROVIDER`: auto/openai/gemini) e converte as ferramentas.
+- Tela: `lib/geminiLive.ts` (WebSocket, microfone em PCM 16 kHz, saída 24 kHz) usado pelo mesmo
+  `useRealtimeVoice` — sem mudança visual (a lista de vozes em Configurações mostra as do Gemini).
+- Riscos: privacidade (aviso acima); modelos em prévia mudam de nome (`GEMINI_LIVE_MODEL` no `.env`);
+  no navegador, o modo "só responde quando chamada pelo nome" não existe no Gemini (no tablet o chamado é
+  do próprio app, então não afeta o teste).
+- Testes: conversão de áudio e de ferramentas (funções puras), token e rota com `fetch` simulado.
+
+**Entrega da etapa 1 (2026-12-17)**
+- Feito: token temporário no servidor (uso único, vale 1 min para abrir e 30 min de conversa); conexão do
+  navegador direto com o Google; microfone desligado enquanto a Luna fala (evita ela ouvir a própria voz);
+  ferramentas pela mesma rota validada; histórico salvo como "Voz em tempo real". A mensagem de erro do
+  Google passa por um filtro que tira a chave, por precaução.
+- Testado no simulador: 9 testes do servidor (token, rotas, chave nunca na resposta, `shell` recusado,
+  erro em português, sem chave continua a OpenAI, modo local recusa) e 12 da tela (áudio e mensagens).
+  Simulação no Chrome com microfone falso e "Google falso": abriu a sessão, mandou o áudio, recebeu o
+  pedido "liga a luz da sala", chamou `control_device` pelo servidor, tocou a resposta e salvou as falas.
+- Falta testar no aparelho: o Google real (nome do modelo, sotaque, `pt-BR` aceito), o tablet com o
+  "Oi, Luna" e a qualidade do áudio no alto-falante do A9+.
+- Como testar: criar a chave grátis em aistudio.google.com › Get API key; colocar `GEMINI_API_KEY=` no
+  `.env` do servidor; atualizar; Ajustes › Voz › Tempo real; "Oi, Luna, acende a luz da sala".
+- Como voltar atrás: apagar a `GEMINI_API_KEY` (ou `VOICE_REALTIME_PROVIDER=openai`) e atualizar.
 
 ## Como medir
 Rodar o diagnóstico antes e depois de cada etapa e comparar as linhas.

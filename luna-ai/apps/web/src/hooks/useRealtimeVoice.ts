@@ -7,14 +7,16 @@ import { useCameras } from '../stores/cameras';
 import { useRecados } from '../stores/recados';
 import { useLocation } from '../stores/location';
 import { useSettings } from '../stores/settings';
+import { GeminiLiveConnection, type GeminiSession } from '../lib/geminiLive';
 
-interface Session {
+interface OpenAISession {
+  provider?: 'openai';
   clientSecret: string;
   model: string;
 }
 
 /**
- * Voz avançada: OpenAI Realtime via WebRTC.
+ * Voz avançada: OpenAI Realtime via WebRTC, ou Gemini Live via WebSocket (quando o servidor tem GEMINI_API_KEY).
  * O backend emite um token efêmero e executa (com validação) as ferramentas pedidas pelo modelo.
  */
 export function useRealtimeVoice(opts: {
@@ -34,6 +36,7 @@ export function useRealtimeVoice(opts: {
   const [error, setError] = useState<string | null>(null);
   const levelRef = useRef(0);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const geminiRef = useRef<GeminiLiveConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const micRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -91,6 +94,9 @@ export function useRealtimeVoice(opts: {
       wakeLockRef.current = null;
     }
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    const g = geminiRef.current;
+    geminiRef.current = null;
+    g?.close();
     dcRef.current?.close();
     pcRef.current?.close();
     micRef.current?.getTracks().forEach((t) => t.stop());
@@ -139,6 +145,77 @@ export function useRealtimeVoice(opts: {
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
+  };
+
+  /** Executa a ferramenta pedida pela IA no servidor da Luna (que valida tudo). */
+  const runTool = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+    try {
+      const needsLocation = name === 'get_weather' && useSettings.getState().useGps;
+      const location = needsLocation ? ((await useLocation.getState().request()) ?? undefined) : undefined;
+      const r = await api<{ output: unknown; ui?: { cameraIds?: string[]; open?: 'recorder' | 'recados' } }>('/api/voice/tools', { body: { name, arguments: args, location } });
+      // Comandos da casa com parte visual: abre a câmera ou os recados na tela
+      if (r.ui?.cameraIds?.length) useCameras.getState().open(r.ui.cameraIds);
+      if (r.ui?.open) useRecados.getState().open(r.ui.open === 'recorder' ? 'recorder' : 'player');
+      return r.output;
+    } catch (err) {
+      return { ok: false, erro: errorMessage(err) };
+    }
+  };
+
+  /** Gemini Live: mesmos estados e histórico da voz da OpenAI. */
+  const startGemini = (session: GeminiSession, mic: MediaStream, initialText?: string) => {
+    const conn = new GeminiLiveConnection(session, mic, {
+      onOpen: () => {
+        setActive(true);
+        setConnecting(false);
+        optsRef.current.onState(initialText ? 'processing' : 'listening');
+        bumpIdle();
+        if (conn.audioBlocked) void conn.resume()?.then(() => conn.audioBlocked && optsRef.current.onAudioBlocked?.());
+        const tick = () => {
+          levelRef.current = conn.level();
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        tick();
+      },
+      onUserText: (text) => {
+        bumpIdle();
+        if (isThanks(text)) {
+          endAfterReply.current = true;
+          setTimeout(() => endAfterReply.current && stopRef.current(), 8000);
+        }
+        optsRef.current.onState('processing');
+        void saveTranscript('user', text);
+      },
+      onAssistantText: (text) => void saveTranscript('assistant', text),
+      onSpeaking: (on) => {
+        speakingRef.current = on;
+        if (on) return optsRef.current.onState('speaking');
+        followUntil.current = Date.now() + 15_000;
+        if (endAfterReply.current) {
+          endAfterReply.current = false;
+          setTimeout(() => stopRef.current(), 400);
+          return;
+        }
+        bumpIdle();
+        optsRef.current.onState('listening');
+      },
+      onToolCall: async (call) => {
+        optsRef.current.onState('acting');
+        pendingOutputs.current++;
+        try {
+          return await runTool(call.name, call.args);
+        } finally {
+          pendingOutputs.current--;
+        }
+      },
+      onClose: (err) => {
+        if (geminiRef.current !== conn) return;
+        if (err) setError(err);
+        stopRef.current();
+      },
+    });
+    geminiRef.current = conn;
+    conn.start(initialText);
   };
 
   const handleEvent = async (ev: { type: string; [k: string]: unknown }) => {
@@ -213,18 +290,7 @@ export function useRealtimeVoice(opts: {
         } catch {
           /* argumentos inválidos */
         }
-        let output: unknown;
-        try {
-          const needsLocation = ev.name === 'get_weather' && useSettings.getState().useGps;
-          const location = needsLocation ? ((await useLocation.getState().request()) ?? undefined) : undefined;
-          const r = await api<{ output: unknown; ui?: { cameraIds?: string[]; open?: 'recorder' | 'recados' } }>('/api/voice/tools', { body: { name: ev.name, arguments: args, location } });
-          output = r.output;
-          // Comandos da casa com parte visual: abre a câmera ou os recados na tela
-          if (r.ui?.cameraIds?.length) useCameras.getState().open(r.ui.cameraIds);
-          if (r.ui?.open) useRecados.getState().open(r.ui.open === 'recorder' ? 'recorder' : 'player');
-        } catch (err) {
-          output = { ok: false, erro: errorMessage(err) };
-        }
+        const output = await runTool(String(ev.name), args);
         send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: ev.call_id, output: JSON.stringify(output) } });
         pendingOutputs.current--;
         if (pendingOutputs.current === 0) requestResponse();
@@ -247,13 +313,18 @@ export function useRealtimeVoice(opts: {
     setConnecting(true);
     optsRef.current.onState('processing');
     try {
-      if (!('RTCPeerConnection' in window)) throw new Error('Este navegador não suporta WebRTC.');
       const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       micRef.current = mic;
-      const session = await api<Session>('/api/voice/realtime/session', { body: { wakeWord: wakeRef.current } });
+      const session = await api<OpenAISession | GeminiSession>('/api/voice/realtime/session', { body: { wakeWord: wakeRef.current } });
       followUntil.current = Date.now() + 15_000; // logo ao abrir, já pode falar sem "Luna"
       wakeLockRef.current = true;
       void acquireScreen();
+      if (session.provider === 'gemini') {
+        if (!('WebSocket' in window)) throw new Error('Este navegador não suporta a voz em tempo real.');
+        startGemini(session, mic, initialText);
+        return;
+      }
+      if (!('RTCPeerConnection' in window)) throw new Error('Este navegador não suporta WebRTC.');
 
       const pc = new RTCPeerConnection();
       pcRef.current = pc;
@@ -316,6 +387,7 @@ export function useRealtimeVoice(opts: {
 
   /** Interrompe a fala atual da Luna. */
   const interrupt = useCallback(() => {
+    if (geminiRef.current) return geminiRef.current.flush();
     send({ type: 'response.cancel' });
     send({ type: 'output_audio_buffer.clear' });
   }, []);
