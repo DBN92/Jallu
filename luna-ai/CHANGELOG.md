@@ -1,6 +1,7 @@
 # O que mudou
 
 ## 2026-12
+- Voz: diagnóstico `scripts/diagnostico-voz.sh` (chamados, pedidos, tempo de resposta e da voz).
 - Claude Code: comando `/pedido` (fluxo completo) e trava que exige ficha, histórico e portão de qualidade antes de entregar.
 - Carro: aviso "Leitura feita e atualizada" no app Carro quando a ponte lê o carro ligado.
 - Carro: tanque calculado para carros que não informam o nível; km atualizado sozinho pela ponte.

@@ -2,6 +2,7 @@
 
 | Data | Assunto | Status | Ficha |
 |---|---|---|---|
+| 2026-12-17 | Conversa por voz melhor (entender, voz, demora, chamado) | diagnóstico | [ficha](pedidos/2026-12-17-conversa-por-voz.md) |
 | 2026-12-17 | Comando /pedido e trava automática no fim da resposta | falta testar no servidor | [ficha](pedidos/2026-12-17-pedido-e-trava.md) |
 | 2026-12-17 | Atualizar dependências com vulnerabilidade | novo | [ficha](pedidos/2026-12-17-dependencias-vulneraveis.md) |
 | 2026-12-17 | Claude como Product Manager e Tech Lead | entregue | [ficha](pedidos/2026-12-17-pm-e-tech-lead.md) |
