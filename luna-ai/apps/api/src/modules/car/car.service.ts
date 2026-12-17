@@ -381,7 +381,10 @@ export class CarService {
     const today = this.today();
     const kmChanged = this.s.car?.km !== b.km;
     this.s.car = { model: b.model, year: b.year, nickname: b.nickname, color: b.color, plateEnd: b.plateEnd, uf: b.uf, insurer: b.insurer, tankL: b.tankL ?? this.s.car?.tankL ?? null, km: b.km, kmAt: kmChanged || first ? this.now().toISOString() : this.s.car!.kmAt };
-    if (kmChanged) this.logKm(today, b.km);
+    if (kmChanged) {
+      this.logKm(today, b.km);
+      this.kmTypedByHand();
+    }
     if (first && b.presets) {
       for (const key of b.presets) {
         const p = PRESETS[key];
@@ -396,11 +399,20 @@ export class CarService {
     return this.status();
   }
 
+  /**
+   * Km digitado (painel, abastecimento, serviço): a ponte recomeça a conta na próxima leitura, senão
+   * somaria de novo o que o carro andou antes de o km ser acertado.
+   */
+  private kmTypedByHand() {
+    if (this.s.obd) this.s.obd.clr = null;
+  }
+
   setKm(km: number) {
     if (!this.s.car) throw badRequest('Cadastre o carro primeiro.');
     if (km < this.s.car.km - 50) throw badRequest(`O km não pode ser menor que o último (${fmtKm(this.s.car.km)}).`);
     this.s.car.km = km;
     this.s.car.kmAt = this.now().toISOString();
+    this.kmTypedByHand();
     this.logKm(this.today(), km);
     this.save();
     return this.status();
@@ -447,6 +459,7 @@ export class CarService {
       if (b.km > this.s.car.km) {
         this.s.car.km = b.km;
         this.s.car.kmAt = this.now().toISOString();
+        this.kmTypedByHand();
       }
     }
     const rec: CarServiceRecord = { id: newId(), date: b.date, km: b.km, itemIds: items.map((i) => i.id), names: [...items.map((i) => i.name), ...(b.extra ? [b.extra] : [])], cost: b.cost, place: b.place, note: b.note, photo: false };
@@ -504,6 +517,7 @@ export class CarService {
       if (b.km > this.s.car.km) {
         this.s.car.km = b.km;
         this.s.car.kmAt = this.now().toISOString();
+        this.kmTypedByHand();
       }
     }
     const rec: CarFuelRecord = { id: newId(), date: b.date, km: b.km, liters, total, price, fuel: b.fuel, full: b.full, place: b.place, photo: false };

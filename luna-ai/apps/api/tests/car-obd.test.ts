@@ -224,9 +224,16 @@ describe('Ponte do carro: combustível', () => {
     expect(f.supported).toBe(false);
     expect(f.now).toMatchObject({ pct: 92, liters: 46, calc: { from: '2026-12-12', km: 50 } });
     expect(f.now!.rangeKm).toBe(575);
+    // acertou o km pelo painel: a próxima leitura só recomeça a conta (não soma de novo o que já andou)
+    car.obdReport(parseObd(fuelOn(null, 8337)));
+    car.setKm(12600);
+    car.obdReport(parseObd(fuelOn(null, 8360)));
+    expect(car.status().car!.km).toBe(12600);
+    car.obdReport(parseObd(fuelOn(null, 8370)));
+    expect(car.status().car!.km).toBe(12610);
     // apagaram os códigos (contador voltou): não mexe no km
     car.obdReport(parseObd(fuelOn(null, 3)));
-    expect(car.status().car!.km).toBe(12550);
+    expect(car.status().car!.km).toBe(12610);
   });
 
   it('avisa no celular “Leitura feita e atualizada” só quando o carro respondeu, no máximo a cada 30 min', () => {
