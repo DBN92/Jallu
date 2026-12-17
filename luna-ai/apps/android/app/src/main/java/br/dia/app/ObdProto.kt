@@ -70,6 +70,15 @@ object ObdPace {
     const val WAKE_V = 13.0
     fun askCar(volts: Double?, force: Boolean) = force || volts == null || volts >= WAKE_V
 
+    /** Conexão: espera de cada tentativa e pausa entre elas (a última é a “paciente”) */
+    val CONNECT_WAIT_MS = longArrayOf(12_000L, 12_000L, 25_000L)
+    val CONNECT_PAUSE_MS = longArrayOf(2_500L, 5_000L)
+    const val RETRY_MS = 60_000L
+    const val RETRY_MAX = 5
+
+    /** Achou e não conectou: tenta de novo logo, até RETRY_MAX vezes seguidas; depois volta ao ritmo normal */
+    fun retryAfterFail(streak: Int): Long? = if (streak in 1..RETRY_MAX) RETRY_MS else null
+
     /** Não vale espiar se a leitura completa já vem logo */
     fun peekUseful(nextFullAt: Long, now: Long) = nextFullAt - now > PEEK_MS + 30_000L
 }

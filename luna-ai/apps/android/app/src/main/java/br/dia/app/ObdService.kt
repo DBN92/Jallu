@@ -90,6 +90,8 @@ class ObdService : Service() {
     private var fastSince = 0L
     /** "Ler agora": pergunta ao carro mesmo com o motor desligado */
     @Volatile private var forced = false
+    /** Tentativas seguidas que acharam o adaptador e não conectaram */
+    private var failStreak = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -162,7 +164,7 @@ class ObdService : Service() {
         if (busy) return
         busy = true
         val wl = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "luna:carro")
-        wl.acquire(3 * 60_000L)
+        wl.acquire(4 * 60_000L)
         var result: JSONObject
         try {
             result = session()
@@ -181,19 +183,24 @@ class ObdService : Service() {
         if (result.has("name")) absentSince = 0 else if (result.optString("msg") == "Carro fora de alcance" && absentSince == 0L) absentSince = now
         val running = result.optBoolean("ok") && ObdPace.running(result.optDouble("volts").takeIf { !it.isNaN() }, result.optBoolean("ecu"))
         fastSince = if (!running) 0L else if (fastSince == 0L) now else fastSince
-        schedule(ObdPace.nextFull(running, fastSince, now, prefs.obdEvery))
+        // Achou o adaptador mas não conectou: tenta de novo em 1 min (a janela com o motor ligado é curta)
+        failStreak = if (!result.optBoolean("ok") && result.has("name")) failStreak + 1 else 0
+        schedule(ObdPace.retryAfterFail(failStreak) ?: ObdPace.nextFull(running, fastSince, now, prefs.obdEvery))
     }
 
     // ---------------- Bluetooth ----------------
 
     private class Link : BluetoothGattCallback() {
         @Volatile var conn = -1 // -1 esperando · 1 conectado · 0 caiu
+        /** Código do Bluetooth quando não conecta (133 = erro genérico, 8 = sumiu, 62 = não respondeu) */
+        @Volatile var status = 0
         @Volatile var services = -1
         @Volatile var desc = -1
         @Volatile var write = -1
         val buf = StringBuffer()
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            this.status = status
             conn = if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) 1 else 0
         }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { services = status }
@@ -249,13 +256,20 @@ class ObdService : Service() {
         val name = try { dev.name } catch (_: Exception) { null } ?: "OBDII"
         prefs.obdMac = dev.address
         var lastErr = ""
-        for (attempt in 1..3) {
-            if (attempt > 1) Thread.sleep(1500)
+        // Logo depois da busca o Bluetooth de alguns tablets ainda está ocupado: respira antes de conectar
+        Thread.sleep(600)
+        for (attempt in 1..ObdPace.CONNECT_WAIT_MS.size) {
+            if (attempt > 1) Thread.sleep(ObdPace.CONNECT_PAUSE_MS[attempt - 2])
             state = "conectando"
             val link = Link()
-            val gatt = if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(this, false, link, BluetoothDevice.TRANSPORT_LE) else dev.connectGatt(this, false, link)
+            // Última tentativa: conexão “paciente” (o próprio Android espera o adaptador aparecer)
+            val auto = attempt == ObdPace.CONNECT_WAIT_MS.size
+            val gatt = if (Build.VERSION.SDK_INT >= 23) dev.connectGatt(this, auto, link, BluetoothDevice.TRANSPORT_LE) else dev.connectGatt(this, auto, link)
             try {
-                if (!waitFor(15_000) { link.conn != -1 } || link.conn != 1) { lastErr = "não conectou"; continue }
+                if (!waitFor(ObdPace.CONNECT_WAIT_MS[attempt - 1]) { link.conn != -1 } || link.conn != 1) {
+                    lastErr = if (link.conn == -1) "não respondeu" else "não conectou, código ${link.status}"
+                    continue
+                }
                 gatt.discoverServices()
                 if (!waitFor(10_000) { link.services != -1 } || link.services != BluetoothGatt.GATT_SUCCESS) { lastErr = "não mostrou os canais"; continue }
                 state = "lendo"

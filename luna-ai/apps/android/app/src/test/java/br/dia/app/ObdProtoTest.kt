@@ -64,4 +64,12 @@ class ObdProtoTest {
         assertTrue(ObdPace.askCar(12.4, true))     // "Ler agora"
         assertTrue(ObdPace.askCar(null, false))    // não leu a tensão: pergunta
     }
+
+    @Test fun tentaDeNovo() {
+        assertNull(ObdPace.retryAfterFail(0))
+        assertEquals(60_000L, ObdPace.retryAfterFail(1))
+        assertEquals(60_000L, ObdPace.retryAfterFail(5))
+        assertNull(ObdPace.retryAfterFail(6))   // adaptador estranho: não fica insistindo
+        assertEquals(ObdPace.CONNECT_WAIT_MS.size - 1, ObdPace.CONNECT_PAUSE_MS.size)
+    }
 }
