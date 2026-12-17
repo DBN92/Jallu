@@ -1,6 +1,7 @@
 # O que mudou
 
 ## 2026-12
+- Voz em tempo real: abre mais rápido depois do chamado, não responde à TV e mede os tempos no diagnóstico; TV no mudo segura a conversa inteira.
 - Voz: nova animação Aurora (bolha de luz que muda de forma com a voz) no lugar do círculo, temas Painel e Céu.
 - Voz em tempo real: depois de responder, a Luna espera 8 s por uma continuação e volta ao "Oi, Luna" (máximo 3 min por conversa).
 - Voz: teste do Gemini Live (conversa por áudio em tempo real grátis do Google), ligado com `GEMINI_API_KEY` no `.env`.

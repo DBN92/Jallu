@@ -57,7 +57,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (provider === 'gemini') {
       return gemini.createSession({
         // No Gemini o chamado “Luna” não segura a resposta: tudo que for dito na sessão é respondido
-        instructions: `${fullInstructions} Responda sempre em português do Brasil. Ao usar uma ferramenta, espere o resultado antes de dizer que fez.`,
+        instructions: `${fullInstructions} Responda sempre em português do Brasil. Ao usar uma ferramenta, espere o resultado antes de dizer que fez. A TV fica perto do tablet: se ouvir algo que claramente não é um pedido para você (TV, música, pessoas conversando entre si), não responda nada.`,
         voice: GEMINI_VOICES.includes(s.realtimeVoice) ? s.realtimeVoice : 'Kore',
         tools: toFunctionDeclarations(fns),
       });

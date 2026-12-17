@@ -8,6 +8,7 @@ import { useRecados } from '../stores/recados';
 import { useLocation } from '../stores/location';
 import { useSettings } from '../stores/settings';
 import { GeminiLiveConnection, type GeminiSession } from '../lib/geminiLive';
+import { diag } from '../lib/diag';
 
 interface OpenAISession {
   provider?: 'openai';
@@ -56,6 +57,9 @@ export function useRealtimeVoice(opts: {
   const followUntil = useRef(0);
   const idleTimer = useRef<number | null>(null);
   const capTimer = useRef<number | null>(null);
+  /** Medidas de tempo para o diagnóstico de voz */
+  const startedAt = useRef(0);
+  const heardAt = useRef(0);
   const speakingRef = useRef(false);
   const wakeLockRef = useRef<boolean | null>(null);
   const wakeRef = useRef(Boolean(opts.wakeWord));
@@ -178,6 +182,7 @@ export function useRealtimeVoice(opts: {
   const startGemini = (session: GeminiSession, mic: MediaStream, initialText?: string) => {
     const conn = new GeminiLiveConnection(session, mic, {
       onOpen: () => {
+        diag(`voz em tempo real: pronta em ${Date.now() - startedAt.current} ms`);
         setActive(true);
         setConnecting(false);
         optsRef.current.onState(initialText ? 'processing' : 'listening');
@@ -198,10 +203,17 @@ export function useRealtimeVoice(opts: {
         optsRef.current.onState('processing');
         void saveTranscript('user', text);
       },
-      onHeard: () => bumpIdle(),
+      onHeard: () => {
+        heardAt.current = Date.now();
+        bumpIdle();
+      },
       onAssistantText: (text) => void saveTranscript('assistant', text),
       onSpeaking: (on) => {
         speakingRef.current = on;
+        if (on && heardAt.current) {
+          diag(`voz em tempo real: respondeu em ${Date.now() - heardAt.current} ms`);
+          heardAt.current = 0;
+        }
         if (on) return optsRef.current.onState('speaking');
         followUntil.current = Date.now() + 15_000;
         if (endAfterReply.current) {
@@ -326,9 +338,14 @@ export function useRealtimeVoice(opts: {
     setConnecting(true);
     optsRef.current.onState('processing');
     try {
-      const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      startedAt.current = Date.now();
+      // Microfone e token ao mesmo tempo: a conversa abre mais rápido depois do “Oi, Luna”
+      const micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const sessionP = api<OpenAISession | GeminiSession>('/api/voice/realtime/session', { body: { wakeWord: wakeRef.current } });
+      sessionP.catch(() => undefined);
+      const mic = await micP;
       micRef.current = mic;
-      const session = await api<OpenAISession | GeminiSession>('/api/voice/realtime/session', { body: { wakeWord: wakeRef.current } });
+      const session = await sessionP;
       followUntil.current = Date.now() + 15_000; // logo ao abrir, já pode falar sem "Luna"
       wakeLockRef.current = true;
       void acquireScreen();

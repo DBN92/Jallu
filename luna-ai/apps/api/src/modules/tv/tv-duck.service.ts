@@ -8,8 +8,8 @@ import { badRequest } from '../../lib/errors';
 const F_PAUSE = 1;
 const F_VOLUME_SET = 4;
 const F_VOLUME_MUTE = 8;
-/** Se ninguém avisar o fim da conversa (app fechou, sem internet), a TV volta sozinha */
-const SAFETY_MS = 90_000;
+/** Se ninguém avisar o fim da conversa (app fechou, sem internet), a TV volta sozinha (acima dos 3 min de conversa) */
+const SAFETY_MS = 200_000;
 
 export interface TvOption {
   entityId: string;

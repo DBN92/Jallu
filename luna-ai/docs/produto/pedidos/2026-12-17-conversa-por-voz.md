@@ -81,5 +81,17 @@ Google recebe o áudio e pode usar para melhorar os produtos dele.
   devolveu o microfone ao chamado; barulho a cada 5 s (TV) → encerrou no limite de 3 min.
 - Falta testar no aparelho: se 8 s é tempo bom para continuar a conversa sem repetir "Oi, Luna".
 
+**Ajuste 2 (2026-12-17): "ela demora para responder, e fica se confundindo pq fica ao lado da tv"**
+- Causas prováveis: o som da TV entra no microfone; o Google não percebe quando a pessoa parou de falar
+  (demora) e responde ao que a TV diz (confusão). Já existe "TV no mudo enquanto a Luna escuta"
+  (Ajustes), que precisa estar ligado com a TV escolhida.
+- Mudanças: microfone e token pedidos ao mesmo tempo (a conversa abre mais rápido depois do chamado);
+  instrução ao Gemini para não responder TV, música ou conversa entre outras pessoas; TV no mudo segura
+  até 200 s (antes voltava com 90 s, no meio de conversas longas); tempos medidos no diagnóstico
+  ("conversa abrir" e "Luna começar a responder") e linha do Gemini nas peças configuradas.
+- Testado no simulador: conversa simulada registrando os dois tempos; diagnóstico com registro de
+  exemplo mostrando as linhas novas; testes da TV e do Gemini passando.
+- Falta testar no aparelho: ligar a TV no mudo, usar um dia e rodar o diagnóstico para ver os tempos.
+
 ## Como medir
 Rodar o diagnóstico antes e depois de cada etapa e comparar as linhas.
