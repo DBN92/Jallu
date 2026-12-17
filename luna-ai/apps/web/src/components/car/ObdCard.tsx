@@ -52,7 +52,7 @@ export function ObdCard({ st }: { st: CarStatus }) {
               <i style={{ width: `${bat.pct}%` }} />
             </span>
           )}
-          <span>{bat ? (o.low ? 'fraca · carregue ou ande com o carro' : bat.text) : 'não informou'}</span>
+          <span>{bat ? (o.low ? 'fraca · dê uma volta' : bat.text) : 'não informou'}</span>
         </div>
         <div className="cr-met">
           <small>Luz de defeito</small>
@@ -119,7 +119,7 @@ function FuelPart({ f }: { f: CarObdFuel }) {
         </span>
         <span style={{ minWidth: 0 }}>
           <p>Combustível</p>
-          <small>o carro não informa · registre um tanque cheio que eu calculo</small>
+          <small>não informado · registre um tanque cheio</small>
         </span>
         <b>—</b>
       </div>
