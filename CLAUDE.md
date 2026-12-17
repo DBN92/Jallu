@@ -12,6 +12,10 @@ Dois papéis com agentes próprios em `.claude/agents/`:
 
 ## Fluxo de todo pedido
 
+Atalho: `/pedido <o que quero>` roda o fluxo abaixo inteiro. A **trava** (hook Stop em
+`.claude/settings.json` → `luna-ai/scripts/trava-claude.sh`) não deixa terminar a resposta se o código da
+Luna mudou sem ficha, sem `CHANGELOG.md` ou com o portão de qualidade falhando.
+
 1. **Entender.** Se o pedido for ambíguo, perguntar o mínimo (uma pergunta objetiva) antes de mexer.
    Pedido pequeno e claro (um texto, uma cor, um bug óbvio): seguir direto, registrando no fim.
 2. **Registrar (PM).** Criar ou atualizar a ficha em `<projeto>/docs/produto/pedidos/` a partir de

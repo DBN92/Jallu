@@ -2,13 +2,16 @@
 # Portão de qualidade da Luna: roda antes de entregar qualquer mudança.
 # Tipos, testes, build, dependências com vulnerabilidade, segredos no código e rotas sem login.
 # Só lê e compila (não instala nada, não reinicia o serviço, não mexe em dados).
-# Uso: bash scripts/qualidade.sh [--rapido]   (--rapido pula o build)
+# Uso: bash scripts/qualidade.sh [--rapido] [--audit-aviso]
+#   --rapido pula o build; --audit-aviso só avisa das dependências vulneráveis (usado pela trava do Claude,
+#   porque as que já existem têm ficha própria e não devem travar toda entrega)
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
 . scripts/lib.sh
 set +e
-RAPIDO=0; [ "${1:-}" = "--rapido" ] && RAPIDO=1
+RAPIDO=0; AUDIT_AVISO=0
+for a in "$@"; do case "$a" in --rapido) RAPIDO=1 ;; --audit-aviso) AUDIT_AVISO=1 ;; esac; done
 [ -x ./runtime/node/bin/node ] && export PATH="$PWD/runtime/node/bin:$PATH"
 
 falhas=0
@@ -36,6 +39,7 @@ info "Dependências com vulnerabilidade (alta ou crítica, só as que vão para 
 code=0; audit="$(npm audit --omit=dev --audit-level=high 2>&1)" || code=$?
 if [ $code -eq 0 ]; then ok "nenhuma vulnerabilidade alta ou crítica"
 elif printf '%s' "$audit" | grep -qiE 'ENOTFOUND|ECONNREFUSED|EAI_AGAIN|network|audit endpoint'; then warn "não consegui consultar o npm audit (sem internet?) — rode de novo depois"
+elif [ "$AUDIT_AVISO" = 1 ]; then warn "há dependências com vulnerabilidade (só aviso; ver docs/produto/pedidos)"
 else printf '%s\n' "$audit" | tail -n 30 >&2; warn "dependências com vulnerabilidade — FALHOU"; falhas=$((falhas + 1)); fi
 
 info "Segredos no código"

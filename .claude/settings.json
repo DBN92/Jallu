@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/luna-ai/scripts/trava-claude.sh\" inicio",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/luna-ai/scripts/trava-claude.sh\"",
+            "timeout": 600,
+            "statusMessage": "Trava da Luna: conferindo ficha, histórico e portão de qualidade..."
+          }
+        ]
+      }
+    ]
+  }
+}
