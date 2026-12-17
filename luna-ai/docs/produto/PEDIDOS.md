@@ -1,0 +1,7 @@
+# Pedidos
+
+| Data | Assunto | Status | Ficha |
+|---|---|---|---|
+| 2026-12-17 | Atualizar dependências com vulnerabilidade | novo | [ficha](pedidos/2026-12-17-dependencias-vulneraveis.md) |
+| 2026-12-17 | Claude como Product Manager e Tech Lead | entregue | [ficha](pedidos/2026-12-17-pm-e-tech-lead.md) |
+| 2026-12-16 | Ponte do carro: combustível, km automático e aviso de leitura | falta testar no aparelho | [ficha](pedidos/2026-12-16-ponte-do-carro-combustivel.md) |
