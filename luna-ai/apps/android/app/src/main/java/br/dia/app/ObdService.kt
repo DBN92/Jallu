@@ -90,6 +90,8 @@ class ObdService : Service() {
     private var fastSince = 0L
     /** "Ler agora": pergunta ao carro mesmo com o motor desligado */
     @Volatile private var forced = false
+    /** A última leitura teve resposta do carro (ignição ligada) */
+    private var lastEcu = false
     /** Tentativas seguidas que acharam o adaptador e não conectaram */
     private var failStreak = 0
 
@@ -152,6 +154,7 @@ class ObdService : Service() {
             true -> if (ObdPace.arrived(absentSince, System.currentTimeMillis())) {
                 AppDiag.log("carro: adaptador voltou, lendo agora")
                 absentSince = 0
+                forced = true // chegada ou partida: o motor deve estar ligado, pergunta ao carro mesmo com a tensão baixa
                 schedule(0)
             } else absentSince = 0
             false -> if (absentSince == 0L) absentSince = System.currentTimeMillis()
@@ -174,7 +177,9 @@ class ObdService : Service() {
             if (wl.isHeld) wl.release()
             busy = false
         }
-        forced = false
+        // Pedido do usuário ou chegada continuam valendo nas novas tentativas (achou e não conectou)
+        if (result.optBoolean("ok") || !result.has("name")) forced = false
+        lastEcu = result.optBoolean("ok") && result.optBoolean("ecu")
         result.put("at", System.currentTimeMillis())
         prefs.obdLast = result.toString()
         AppDiag.log("carro: ${result.optString("msg")}")
@@ -273,14 +278,15 @@ class ObdService : Service() {
                 gatt.discoverServices()
                 if (!waitFor(10_000) { link.services != -1 } || link.services != BluetoothGatt.GATT_SUCCESS) { lastErr = "não mostrou os canais"; continue }
                 state = "lendo"
-                val answers = talk(gatt, link, forced)
+                // Carro respondeu na leitura anterior: continua perguntando até ele desligar
+                val answers = talk(gatt, link, forced || lastEcu)
                 if (answers == null) { lastErr = "não respondeu"; continue }
                 state = "enviando"
                 val battery = firstVoltage(answers)
                 val volts = maxVoltage(answers)
                 val ecu = (0 until answers.length()).any { answers.getJSONObject(it).let { a -> a.getString("cmd") == "0100" && ObdProto.ecuAnswered(a.getString("out")) } }
                 val sent = post(answers, name, rssi)
-                return JSONObject().put("ok", sent == null).put("msg", sent ?: if (ecu) "Leitura completa" else "Bateria lida")
+                return JSONObject().put("ok", sent == null).put("msg", sent ?: ((if (ecu) "Leitura completa" else "Bateria lida") + (volts?.let { " · " + String.format(java.util.Locale("pt", "BR"), "%.1f V", it) } ?: "")))
                     .put("name", name).put("rssi", rssi).put("battery", battery ?: JSONObject.NULL).put("volts", volts ?: JSONObject.NULL).put("ecu", ecu)
             } catch (e: Exception) {
                 lastErr = e.message ?: "erro"
