@@ -1,6 +1,7 @@
 # O que mudou
 
 ## 2026-12
+- Voz em tempo real: mostra "Ouvindo…" na hora e guarda o que você fala enquanto a conversa abre.
 - App do tablet 1.0.39: "Oi, Luna, acende a luz" numa frase só vai direto para a voz em tempo real.
 - Voz em tempo real: abre mais rápido depois do chamado, não responde à TV e mede os tempos no diagnóstico; TV no mudo segura a conversa inteira.
 - Voz: nova animação Aurora (bolha de luz que muda de forma com a voz) no lugar do círculo, temas Painel e Céu.

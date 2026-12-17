@@ -102,5 +102,14 @@ Google recebe o áudio e pode usar para melhorar os produtos dele.
   pedido → o Gemini recebeu "acende a luz da sala" na hora.
 - Falta testar no aparelho: atualizar o app do tablet para 1.0.39 e dizer tudo numa frase.
 
+**Ajuste 4 (2026-12-17): "Na tela carrega primeiro pensando, depois ouvindo"**
+- Causa: enquanto a conversa abria, a tela mostrava "Pensando…"; e o que a pessoa falava nesse tempo era
+  descartado (o microfone só ia para o Google depois de a conexão abrir).
+- Mudança (só a tela): sem pedido junto do chamado, já mostra "Ouvindo…"; a fala de enquanto conecta
+  (até ~7 s) fica guardada e vai para o Google assim que ele fica pronto.
+- Testado no simulador: com a conexão atrasada 1,5 s, a tela mostrou "Ouvindo…" e os 16 pedaços de áudio
+  guardados foram enviados assim que ficou pronto; nenhum áudio antes da hora.
+- Falta testar no aparelho: dizer "Oi, Luna", pausa curta e o pedido, sem esperar a tela.
+
 ## Como medir
 Rodar o diagnóstico antes e depois de cada etapa e comparar as linhas.

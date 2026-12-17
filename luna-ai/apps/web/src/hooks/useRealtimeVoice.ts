@@ -336,7 +336,8 @@ export function useRealtimeVoice(opts: {
     if (active || connecting) return;
     setError(null);
     setConnecting(true);
-    optsRef.current.onState('processing');
+    // Sem pedido junto: já mostra “Ouvindo” (o que a pessoa falar enquanto conecta fica guardado)
+    optsRef.current.onState(initialText ? 'processing' : 'listening');
     try {
       startedAt.current = Date.now();
       // Microfone e token ao mesmo tempo: a conversa abre mais rápido depois do “Oi, Luna”

@@ -67,6 +67,9 @@ interface Handlers {
  * servidor da Luna criou. Microfone vai em PCM 16 kHz; a voz volta em PCM 24 kHz e é tocada em sequência.
  * Enquanto a Luna fala, o microfone não é enviado (o tablet não se escuta e não se interrompe sozinho).
  */
+/** Pedaços de ~0,09 s (4096 amostras a 44–48 kHz): 80 ≈ 7 s */
+const EARLY_MAX = 80;
+
 export class GeminiLiveConnection {
   private ws: WebSocket | null = null;
   private ctx: AudioContext | null = null;
@@ -82,6 +85,8 @@ export class GeminiLiveConnection {
   private ready = false;
   private meters: AnalyserNode[] = [];
   private meterBuf = new Uint8Array(128);
+  /** Fala capturada enquanto a conexão abre (enviada assim que o Google estiver pronto) */
+  private early: string[] = [];
 
   constructor(
     private readonly session: GeminiSession,
@@ -110,10 +115,14 @@ export class GeminiLiveConnection {
     this.proc.connect(mute);
     mute.connect(ctx.destination);
     this.proc.onaudioprocess = (e) => {
-      if (!this.ready || this.ws?.readyState !== WebSocket.OPEN) return;
-      if (this.playing.size > 0 || Date.now() < this.quietUntil) return;
-      const pcm = downsample(e.inputBuffer.getChannelData(0), ctx.sampleRate, 16000);
-      this.send({ realtimeInput: { audio: { data: floatToPcm16Base64(pcm), mimeType: 'audio/pcm;rate=16000' } } });
+      if (this.closed || this.playing.size > 0 || Date.now() < this.quietUntil) return;
+      const data = floatToPcm16Base64(downsample(e.inputBuffer.getChannelData(0), ctx.sampleRate, 16000));
+      if (!this.ready || this.ws?.readyState !== WebSocket.OPEN) {
+        // Até ~7 s guardados: o começo da frase não se perde enquanto conecta
+        if (!initialText && this.early.length < EARLY_MAX) this.early.push(data);
+        return;
+      }
+      this.sendAudio(data);
     };
 
     const ws = new WebSocket(`${this.session.wsUrl}?access_token=${encodeURIComponent(this.session.token)}`);
@@ -133,6 +142,10 @@ export class GeminiLiveConnection {
     ws.onerror = () => undefined; // o onclose traz o motivo
   }
 
+  private sendAudio(data: string) {
+    this.send({ realtimeInput: { audio: { data, mimeType: 'audio/pcm;rate=16000' } } });
+  }
+
   private send(msg: unknown) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
@@ -140,6 +153,7 @@ export class GeminiLiveConnection {
   private async handle(ev: LiveEvent, initialText?: string) {
     if (ev.setupComplete) {
       this.ready = true;
+      for (const data of this.early.splice(0)) this.sendAudio(data);
       this.h.onOpen();
       // Pedido falado junto com o “Oi, Luna” segue direto como texto
       if (initialText) {
