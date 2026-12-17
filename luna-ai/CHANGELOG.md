@@ -1,6 +1,7 @@
 # O que mudou
 
 ## 2026-12
+- Voz em tempo real: depois de responder, a Luna espera 8 s por uma continuação e volta ao "Oi, Luna" (máximo 3 min por conversa).
 - Voz: teste do Gemini Live (conversa por áudio em tempo real grátis do Google), ligado com `GEMINI_API_KEY` no `.env`.
 - Voz: diagnóstico `scripts/diagnostico-voz.sh` (chamados, pedidos, tempo de resposta e da voz).
 - Claude Code: comando `/pedido` (fluxo completo) e trava que exige ficha, histórico e portão de qualidade antes de entregar.

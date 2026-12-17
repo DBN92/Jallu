@@ -54,6 +54,8 @@ export function closeReason(code: number, reason: string): string | null {
 interface Handlers {
   onOpen: () => void;
   onUserText: (text: string) => void;
+  /** Chegou fala do usuário (ainda no meio da frase): a conversa continua */
+  onHeard?: () => void;
   onAssistantText: (text: string) => void;
   onSpeaking: (speaking: boolean) => void;
   onToolCall: (call: FunctionCall) => Promise<unknown>;
@@ -145,7 +147,10 @@ export class GeminiLiveConnection {
         this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: initialText }] }], turnComplete: true } });
       }
     }
-    if (ev.inputText) this.userBuf += ev.inputText;
+    if (ev.inputText) {
+      this.userBuf += ev.inputText;
+      this.h.onHeard?.();
+    }
     if ((ev.audio.length || ev.calls.length || ev.outputText) && this.userBuf.trim()) {
       this.h.onUserText(this.userBuf.trim());
       this.userBuf = '';

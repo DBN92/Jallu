@@ -15,6 +15,11 @@ interface OpenAISession {
   model: string;
 }
 
+/** Depois de a Luna responder, quanto tempo espera uma continuação antes de voltar ao “Oi, Luna” */
+export const FOLLOW_UP_MS = 8000;
+/** Limite de uma conversa aberta pelo chamado: depois disso volta ao “Oi, Luna” (ex.: TV ligada respondendo) */
+export const MAX_SESSION_MS = 3 * 60_000;
+
 /**
  * Voz avançada: OpenAI Realtime via WebRTC, ou Gemini Live via WebSocket (quando o servidor tem GEMINI_API_KEY).
  * O backend emite um token efêmero e executa (com validação) as ferramentas pedidas pelo modelo.
@@ -50,6 +55,7 @@ export function useRealtimeVoice(opts: {
   const wantResponse = useRef(false);
   const followUntil = useRef(0);
   const idleTimer = useRef<number | null>(null);
+  const capTimer = useRef<number | null>(null);
   const speakingRef = useRef(false);
   const wakeLockRef = useRef<boolean | null>(null);
   const wakeRef = useRef(Boolean(opts.wakeWord));
@@ -84,6 +90,8 @@ export function useRealtimeVoice(opts: {
   const stop = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     idleTimer.current = null;
+    if (capTimer.current) clearTimeout(capTimer.current);
+    capTimer.current = null;
     speakingRef.current = false;
     responseActive.current = false;
     wantResponse.current = false;
@@ -114,13 +122,17 @@ export function useRealtimeVoice(opts: {
   const stopRef = useRef(stop);
   stopRef.current = stop;
 
-  /** Reinicia o contador de inatividade (somente com autoStopMs). */
-  const bumpIdle = () => {
-    const ms = optsRef.current.autoStopMs;
-    if (!ms) return;
+  /**
+   * Reinicia o contador de inatividade (somente com autoStopMs). Depois de a Luna responder, espera só
+   * FOLLOW_UP_MS por uma continuação: conversa da sala ou TV não deixam a escuta ligada para sempre.
+   */
+  const bumpIdle = (afterReply = false) => {
+    const max = optsRef.current.autoStopMs;
+    if (!max) return;
+    const ms = afterReply ? Math.min(max, FOLLOW_UP_MS) : max;
     if (idleTimer.current) clearTimeout(idleTimer.current);
     idleTimer.current = window.setTimeout(() => {
-      if (speakingRef.current || pendingOutputs.current > 0) bumpIdle();
+      if (speakingRef.current || pendingOutputs.current > 0) bumpIdle(afterReply);
       else stop();
     }, ms);
   };
@@ -186,6 +198,7 @@ export function useRealtimeVoice(opts: {
         optsRef.current.onState('processing');
         void saveTranscript('user', text);
       },
+      onHeard: () => bumpIdle(),
       onAssistantText: (text) => void saveTranscript('assistant', text),
       onSpeaking: (on) => {
         speakingRef.current = on;
@@ -196,7 +209,7 @@ export function useRealtimeVoice(opts: {
           setTimeout(() => stopRef.current(), 400);
           return;
         }
-        bumpIdle();
+        bumpIdle(true);
         optsRef.current.onState('listening');
       },
       onToolCall: async (call) => {
@@ -241,7 +254,7 @@ export function useRealtimeVoice(opts: {
           setTimeout(() => stopRef.current(), 400);
           break;
         }
-        bumpIdle();
+        bumpIdle(true);
         optsRef.current.onState('listening');
         break;
       case 'conversation.item.input_audio_transcription.completed': {
@@ -319,6 +332,13 @@ export function useRealtimeVoice(opts: {
       followUntil.current = Date.now() + 15_000; // logo ao abrir, já pode falar sem "Luna"
       wakeLockRef.current = true;
       void acquireScreen();
+      if (optsRef.current.autoStopMs) {
+        // Espera a Luna terminar a frase antes de encerrar pelo limite
+        const cap = () => {
+          capTimer.current = window.setTimeout(() => (speakingRef.current || pendingOutputs.current > 0 ? cap() : stopRef.current()), capTimer.current ? 2000 : MAX_SESSION_MS);
+        };
+        cap();
+      }
       if (session.provider === 'gemini') {
         if (!('WebSocket' in window)) throw new Error('Este navegador não suporta a voz em tempo real.');
         startGemini(session, mic, initialText);

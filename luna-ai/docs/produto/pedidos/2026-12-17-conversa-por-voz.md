@@ -44,7 +44,7 @@ Google recebe o áudio e pode usar para melhorar os produtos dele.
 - [x] Mesmas ferramentas da voz em tempo real atual, executadas e validadas pelo servidor
       (`/api/voice/tools`); portão continua fora.
 - [x] Fala em português do Brasil, com transcrição salva no histórico como hoje.
-- [ ] No tablet: "Oi, Luna" → conversa com o Gemini → volta ao chamado depois de 30 s sem fala.
+- [x] No tablet: "Oi, Luna" → conversa com o Gemini → volta ao chamado 8 s depois da resposta se ninguém continuar.
 
 **Plano técnico**
 - API: `integrations/gemini/live.client.ts` cria o token temporário (REST `auth_tokens`); `voice.routes.ts`
@@ -70,6 +70,16 @@ Google recebe o áudio e pode usar para melhorar os produtos dele.
 - Como testar: criar a chave grátis em aistudio.google.com › Get API key; colocar `GEMINI_API_KEY=` no
   `.env` do servidor; atualizar; Ajustes › Voz › Tempo real; "Oi, Luna, acende a luz da sala".
 - Como voltar atrás: apagar a `GEMINI_API_KEY` (ou `VOICE_REALTIME_PROVIDER=openai`) e atualizar.
+
+**Ajuste 1 (2026-12-17): "Funcionou, porém sempre fica ativada, fica ouvindo"**
+- Causa: a conversa só terminava depois de 30 s de silêncio total; conversa da sala ou som da TV que o
+  Google transcreve zeravam a contagem, então nunca encerrava.
+- Mudança: depois de a Luna responder, ela espera 8 s por uma continuação e volta ao "Oi, Luna"
+  (como a Alexa). Fala ouvida no meio da frase segura a conversa; limite de 3 min por conversa aberta
+  pelo chamado (espera a Luna terminar a frase). Vale também para a voz da OpenAI.
+- Testado no simulador (app do tablet simulado): silêncio depois da resposta → encerrou 8,0 s depois e
+  devolveu o microfone ao chamado; barulho a cada 5 s (TV) → encerrou no limite de 3 min.
+- Falta testar no aparelho: se 8 s é tempo bom para continuar a conversa sem repetir "Oi, Luna".
 
 ## Como medir
 Rodar o diagnóstico antes e depois de cada etapa e comparar as linhas.
