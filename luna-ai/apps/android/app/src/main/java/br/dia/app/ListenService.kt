@@ -477,6 +477,8 @@ class ListenService : Service() {
     /** O pedido veio na mesma frase do chamado: confirma com o bip e responde, sem pedir de novo. */
     private fun commandFromWake(text: String) {
         if (inSession) return
+        // Voz em tempo real: o pedido vai direto para a conversa da tela (sem passar pelo caminho lento)
+        if (handOffToScreen(text)) return
         inSession = true
         manualSession = false
         DiaApi.duck(prefs.url, prefs.token, true)
@@ -500,21 +502,26 @@ class ListenService : Service() {
     /** A conversa começou pelo botão/atalho (true) ou pelo chamado “Oi, Luna” (false) */
     private var manualSession = false
 
+    /** Voz em tempo real ligada e a Luna na frente: passa a conversa (e o pedido, se veio junto) para a tela */
+    private fun handOffToScreen(text: String): Boolean {
+        if (!(handoff && MainActivity.visible && WebEvents.attached())) return false
+        DiaApi.duck(prefs.url, prefs.token, true)
+        stopListening()
+        tts?.stop()
+        try { ToneGenerator(AudioManager.STREAM_MUSIC, 70).startTone(ToneGenerator.TONE_PROP_ACK, 160) } catch (_: Exception) {}
+        WebEvents.wakeWord(text)
+        // A tela pausa a escuta enquanto conversa; se ela não assumir, volta a escutar sozinho
+        main.postDelayed({ if (!paused && !inSession && !listening) startListening() }, 4000)
+        return true
+    }
+
     private fun beginCommand(manual: Boolean = false) {
         if (inSession) return
         manualSession = manual
         // A TV escolhida fica no mudo enquanto a Luna escuta (o microfone misturava a TV com o pedido)
         DiaApi.duck(prefs.url, prefs.token, true)
         // Voz em tempo real ligada e a Luna na frente: passa a conversa para a tela (mesma voz e IA do celular)
-        if (handoff && MainActivity.visible && WebEvents.attached()) {
-            stopListening()
-            tts?.stop()
-            try { ToneGenerator(AudioManager.STREAM_MUSIC, 70).startTone(ToneGenerator.TONE_PROP_ACK, 160) } catch (_: Exception) {}
-            WebEvents.wakeWord()
-            // A tela pausa a escuta enquanto conversa; se ela não assumir, volta a escutar sozinho
-            main.postDelayed({ if (!paused && !inSession && !listening) startListening() }, 4000)
-            return
-        }
+        if (handOffToScreen("")) return
         inSession = true
         retries = 0
         stopListening()

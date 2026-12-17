@@ -93,5 +93,14 @@ Google recebe o áudio e pode usar para melhorar os produtos dele.
   exemplo mostrando as linhas novas; testes da TV e do Gemini passando.
 - Falta testar no aparelho: ligar a TV no mudo, usar um dia e rodar o diagnóstico para ver os tempos.
 
+**Ajuste 3 (2026-12-17): "Ele ainda pensa. Não carrega automático quando dou o comando"**
+- Causa: com "Oi, Luna, acende a luz" numa frase só, o app do tablet mandava o pedido pelo caminho antigo
+  (servidor e voz básica), que fica "pensando"; só com pausa depois do chamado abria a voz em tempo real.
+- Mudança (app 1.0.39 + tela): o pedido que vem junto do chamado vai direto para a conversa em tempo real,
+  que já envia o texto ao Gemini assim que a sessão abre.
+- Testado no simulador: app Android compila e passa nos testes; tela simulada recebendo o chamado com o
+  pedido → o Gemini recebeu "acende a luz da sala" na hora.
+- Falta testar no aparelho: atualizar o app do tablet para 1.0.39 e dizer tudo numa frase.
+
 ## Como medir
 Rodar o diagnóstico antes e depois de cada etapa e comparar as linhas.

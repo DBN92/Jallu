@@ -23,9 +23,10 @@ object WebEvents {
         main.post { view?.get()?.evaluateJavascript(js, null) }
     }
 
-    /** Ouviu “Oi, Luna” e a tela está com a voz em tempo real (OpenAI): a conversa segue na tela */
-    fun wakeWord() {
-        main.post { view?.get()?.evaluateJavascript("window.dispatchEvent(new CustomEvent('dia-native-wakeword'))", null) }
+    /** Ouviu “Oi, Luna” e a tela está com a voz em tempo real: a conversa segue na tela (com o pedido, se veio junto) */
+    fun wakeWord(text: String = "") {
+        val detail = JSONObject().put("text", text).toString()
+        main.post { view?.get()?.evaluateJavascript("window.dispatchEvent(new CustomEvent('dia-native-wakeword',{detail:$detail}))", null) }
     }
 
     /** state: listening | processing | speaking | idle | error */

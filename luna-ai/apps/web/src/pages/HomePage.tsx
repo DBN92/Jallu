@@ -362,11 +362,15 @@ export default function HomePage() {
   }, [rtBusy, appRealtime]);
   useEffect(() => {
     if (!appRealtime) return;
-    const onWakeWord = () => {
+    const onWakeWord = (e: Event) => {
       if (realtime.active || realtime.connecting) return;
+      // “Oi, Luna, acende a luz” numa frase só: o pedido já segue para a conversa
+      const said = (e as CustomEvent<{ text?: unknown } | null>).detail?.text;
+      const text = typeof said === 'string' ? said.trim().slice(0, 300) : '';
+      diag(`chamado na voz em tempo real${text ? ` com pedido: ${text}` : ''}`);
       setAmbient(false);
       setVoiceFocus(true);
-      void realtime.start();
+      void realtime.start(text || undefined);
     };
     window.addEventListener('dia-native-wakeword', onWakeWord);
     return () => window.removeEventListener('dia-native-wakeword', onWakeWord);
