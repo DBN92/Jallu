@@ -8,6 +8,7 @@ import { acquireCamera, cameraAvailable, releaseCamera } from '../lib/deviceCame
 import { errorMessage } from '../services/api';
 import { AirCursor, PalmWake, type AirEvent, type AirFrame, type Pt } from './airCursor';
 import { HandTracker, loadRecognizer } from './recognizer';
+import { voiceOpen } from '../lib/voiceScreen';
 
 interface AirState {
   mode: 'off' | 'idle' | 'active';
@@ -150,6 +151,14 @@ export function useAirCursor(enabled: boolean) {
         // Presença pela mesma câmera (a vigia do app fica parada enquanto a página usa a câmera)
         const level = feedPresence(v);
         if (level !== null && level > MOTION_SEEN) lookUntil = Math.max(lookUntil, Date.now() + LOOK_MS);
+        // Conversa por voz na tela: sem procurar a mão, para a animação não travar
+        if (voiceOpen()) {
+          if (mode === 'active') stop('');
+          if (useAir.getState().waking) useAir.setState({ waking: 0 });
+          status('pausado (conversa por voz)');
+          await sleep(QUIET_MS);
+          continue;
+        }
         if (mode === 'idle' && Date.now() >= lookUntil) {
           if (useAir.getState().waking) useAir.setState({ waking: 0 });
           status('esperando movimento na frente do tablet');

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useSettings } from '../stores/settings';
+import { onVoiceScreen, voiceOpen } from '../lib/voiceScreen';
 
 interface Particle {
   x: number;
@@ -108,7 +109,7 @@ function ParticlesCanvas() {
     const onVis = () => {
       cancelAnimationFrame(raf);
       last = performance.now();
-      if (document.visibilityState === 'visible' && !reduce) raf = requestAnimationFrame(loop);
+      if (document.visibilityState === 'visible' && !voiceOpen() && !reduce) raf = requestAnimationFrame(loop);
     };
 
     resize();
@@ -116,10 +117,12 @@ function ParticlesCanvas() {
     if (!reduce) raf = requestAnimationFrame(loop);
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', onVis);
+    const offVoice = onVoiceScreen(onVis);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVis);
+      offVoice();
     };
   }, []);
 

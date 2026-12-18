@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { onVoiceScreen, voiceOpen } from '../lib/voiceScreen';
 import type { AssistantState } from '@luna/shared';
 import { waveColors } from '../lib/theme';
 
@@ -278,13 +279,18 @@ export function LunaOrb({
       }
       ctx.globalAlpha = 1;
 
-      if (!reduce && visible && document.visibilityState === 'visible') raf = requestAnimationFrame(frame);
+      if (!reduce && visible && !covered() && document.visibilityState === 'visible') raf = requestAnimationFrame(frame);
     };
+
+    // A bolinha da página fica atrás da tela de voz (que tem a dela)
+    const inPage = !!canvas.closest('.layout-root');
+    const covered = () => inPage && voiceOpen();
+    const offVoice = onVoiceScreen(() => inPage && !reduce && resume());
 
     const resume = () => {
       cancelAnimationFrame(raf);
       last = performance.now();
-      if (visible && document.visibilityState === 'visible') raf = requestAnimationFrame(frame);
+      if (visible && !covered() && document.visibilityState === 'visible') raf = requestAnimationFrame(frame);
     };
     // Pausa quando sai da tela (ex.: outro slide do carrossel) para poupar bateria
     const io = new IntersectionObserver(([e]) => {
@@ -301,6 +307,7 @@ export function LunaOrb({
     return () => {
       cancelAnimationFrame(raf);
       io.disconnect();
+      offVoice();
       kick.current = () => {};
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('luna-theme', onTheme);

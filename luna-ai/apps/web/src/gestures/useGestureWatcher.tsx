@@ -7,6 +7,7 @@ import { GestureStabilizer, SENSITIVITY } from './stabilizer';
 import { cameraFrame, HandTracker, loadRecognizer } from './recognizer';
 import { acquireCamera, releaseCamera } from '../lib/deviceCamera';
 import { airActive } from './AirCursor';
+import { voiceOpen } from '../lib/voiceScreen';
 import { feedPresence } from '../hooks/usePresence';
 
 interface GestureToastState {
@@ -102,10 +103,19 @@ export function useGestureWatcher(enabled: boolean) {
           await new Promise((r) => setTimeout(r, 2000));
           continue;
         }
+        // Conversa por voz na tela: a análise travaria a animação. Só a presença (bem leve) continua
+        if (voiceOpen()) {
+          status('pausado (conversa por voz)');
+          stabilizers.clear();
+          const v = video as HTMLVideoElement | null;
+          if (v) feedPresence(v);
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
         await ensureDeviceCamera();
         status(`analisando ${sources.length} ${sources.length === 1 ? 'câmera' : 'câmeras'}`);
         for (const src of sources) {
-          if (!alive) break;
+          if (!alive || voiceOpen()) break;
           // Cursor no ar em uso: a câmera do aparelho é dele (a mão aberta e a pinça não viram regra)
           if (src === 'device' && airActive()) continue;
           try {

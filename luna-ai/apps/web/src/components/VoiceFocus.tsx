@@ -6,6 +6,9 @@ import type { AssistantState } from '@luna/shared';
 import { STATE_LABEL } from '../lib/text';
 import { LunaOrb } from './LunaOrb';
 import { VoiceAurora } from './VoiceAurora';
+import { setVoiceOpen } from '../lib/voiceScreen';
+import { FrameMeter } from '../lib/frameMeter';
+import { diag } from '../lib/diag';
 
 /**
  * Conversa por voz em tela cheia: a onda cresce e ocupa a tela enquanto você fala com a Luna,
@@ -56,6 +59,28 @@ export function VoiceFocus({
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
+
+  // Enquanto a tela de voz está aberta, o resto para (gestos, partículas) e a página de trás nem é desenhada
+  const covering = mounted && !leaving;
+  useEffect(() => {
+    if (!covering) return;
+    setVoiceOpen(true);
+    const root = document.documentElement.classList;
+    const hide = setTimeout(() => root.add('voice-open'), 400); // depois da entrada, que ainda mostra o fundo
+    const meter = new FrameMeter();
+    let raf = requestAnimationFrame(function tick(now) {
+      meter.push(now);
+      raf = requestAnimationFrame(tick);
+    });
+    return () => {
+      clearTimeout(hide);
+      cancelAnimationFrame(raf);
+      root.remove('voice-open');
+      setVoiceOpen(false);
+      const m = meter.summary();
+      if (m) diag(`animação da voz: ${m.fps} quadros/s · pior ${m.worst} ms · ${m.slowPct}% lentos`);
+    };
+  }, [covering]);
 
   if (!mounted) return null;
   const landscape = vp.w > vp.h * 1.15;

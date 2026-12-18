@@ -19,9 +19,9 @@ export function auroraLevel(real: number, state: AuroraState, t: number, sawReal
   return syntheticLevel(t) * (state === 'speaking' ? 1 : 0.6);
 }
 
-/** Suaviza: sobe rápido, desce devagar (a bolha não treme). */
-export function smoothLevel(prev: number, target: number): number {
-  return prev + (target - prev) * (target > prev ? 0.5 : 0.12);
+/** Suaviza: sobe rápido, desce devagar (a bolha não treme). `frames`: quadros de 1/60 s que se passaram. */
+export function smoothLevel(prev: number, target: number, frames = 1): number {
+  return prev + (target - prev) * (1 - Math.pow(target > prev ? 0.5 : 0.88, frames));
 }
 
 export interface AuroraLayer {
