@@ -16,6 +16,9 @@ interface OpenAISession {
   model: string;
 }
 
+/** Serviço da última conversa (no primeiro uso, o mais comum) */
+let lastProvider: 'gemini' | 'openai' = 'gemini';
+
 /** Depois de a Luna responder, quanto tempo espera uma continuação antes de voltar ao “Oi, Luna” */
 export const FOLLOW_UP_MS = 8000;
 /** Limite de uma conversa aberta pelo chamado: depois disso volta ao “Oi, Luna” (ex.: TV ligada respondendo) */
@@ -179,8 +182,8 @@ export function useRealtimeVoice(opts: {
   };
 
   /** Gemini Live: mesmos estados e histórico da voz da OpenAI. */
-  const startGemini = (session: GeminiSession, mic: MediaStream, initialText?: string) => {
-    const conn = new GeminiLiveConnection(session, mic, {
+  const prepareGemini = (mic: MediaStream, initialText?: string) => {
+    const conn = new GeminiLiveConnection(mic, {
       onOpen: () => {
         diag(`voz em tempo real: pronta em ${Date.now() - startedAt.current} ms`);
         setActive(true);
@@ -240,7 +243,8 @@ export function useRealtimeVoice(opts: {
       },
     });
     geminiRef.current = conn;
-    conn.start(initialText);
+    conn.listen(Boolean(initialText));
+    return conn;
   };
 
   const handleEvent = async (ev: { type: string; [k: string]: unknown }) => {
@@ -346,7 +350,14 @@ export function useRealtimeVoice(opts: {
       sessionP.catch(() => undefined);
       const mic = await micP;
       micRef.current = mic;
+      const micMs = Date.now() - startedAt.current;
+      // Da última vez era o Gemini: já escuta enquanto a autorização não chega
+      let conn = lastProvider === 'gemini' && 'WebSocket' in window ? prepareGemini(mic, initialText) : null;
       const session = await sessionP;
+      // Encerraram a conversa enquanto a autorização vinha
+      if (micRef.current !== mic) return;
+      lastProvider = session.provider ?? 'openai';
+      diag(`voz em tempo real: microfone em ${micMs} ms, autorização em ${Date.now() - startedAt.current} ms`);
       followUntil.current = Date.now() + 15_000; // logo ao abrir, já pode falar sem "Luna"
       wakeLockRef.current = true;
       void acquireScreen();
@@ -359,8 +370,14 @@ export function useRealtimeVoice(opts: {
       }
       if (session.provider === 'gemini') {
         if (!('WebSocket' in window)) throw new Error('Este navegador não suporta a voz em tempo real.');
-        startGemini(session, mic, initialText);
+        conn ??= prepareGemini(mic, initialText);
+        conn.connect(session, initialText);
         return;
+      }
+      if (conn) {
+        geminiRef.current = null;
+        conn.close();
+        conn = null;
       }
       if (!('RTCPeerConnection' in window)) throw new Error('Este navegador não suporta WebRTC.');
 

@@ -46,7 +46,7 @@ export function AndroidSettings() {
     return (
       <div className="space-y-3 text-sm">
         <p className="text-white/60">
-          Para um <b>tablet Android</b> fixo (na tomada): o app escuta o <b>chamado “Oi, Luna” com a tela desligada</b>, abre sozinho quando o tablet liga e mantém a tela acesa. O áudio é analisado no
+          Para um <b>tablet Android</b> fixo (na tomada): o app escuta o <b>chamado “Oi, Luna”</b> com a tela em uso (no descanso ou bloqueada, só depois que alguém chega perto), abre sozinho quando o tablet liga e mantém a tela acesa. O áudio é analisado no
           próprio tablet — nada é enviado até você chamar a Luna.
         </p>
         {apk ? (
@@ -103,7 +103,7 @@ export function AndroidSettings() {
         </div>
       )}
       <Row
-        title="Chamado “Oi, Luna” com a tela desligada"
+        title="Chamado “Oi, Luna”"
         hint={
           !st?.wake
             ? 'Desligado'

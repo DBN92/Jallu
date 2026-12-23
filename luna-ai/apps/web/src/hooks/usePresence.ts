@@ -16,6 +16,8 @@ interface PresenceState {
   status: string;
   dimmed: boolean;
   setDimmed: (v: boolean) => void;
+  /** Descanso de tela aberto (ver HomePage) */
+  resting: boolean;
   /** Tela apagada pelo app (a câmera está com o vigia do app) */
   sleeping: boolean;
   /** Conta as vezes que a tela voltou (reinicia a presença) */
@@ -29,6 +31,7 @@ export const usePresenceStore = create<PresenceState>((set) => ({
   light: 0,
   status: 'desligado',
   dimmed: false,
+  resting: false,
   sleeping: false,
   wakes: 0,
   setDimmed: (dimmed) => {

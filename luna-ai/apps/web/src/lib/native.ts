@@ -41,6 +41,8 @@ interface Bridge {
   wakeScreen?(): void;
   /** A tela conduz a conversa com a voz em tempo real ao ouvir “Oi, Luna” (app 1.0.15 em diante) */
   setVoiceHandoff?(on: boolean): void;
+  /** Descanso de tela ou tela escurecida: o “Oi, Luna” não atende (app 1.0.41 em diante) */
+  setResting?(on: boolean): void;
   /** Respostas faladas pelo app com a voz da Luna (app 1.0.16 em diante) */
   setLunaVoice?(on: boolean): void;
   /** Atualização automática do app (1.0.22 em diante) */

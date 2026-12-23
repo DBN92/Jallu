@@ -38,6 +38,36 @@ class WakeTest {
         assertEquals("fala alta não é amplificada", 30000, loud.last().toInt().let { kotlin.math.abs(it) })
     }
 
+    /** Meio segundo de som com esse volume, em blocos de 100 ms; devolve quantos blocos contaram como fala */
+    private fun falas(agc: AutoGain, volume: Int, blocos: Int = 5): Int = (1..blocos).count {
+        val b = ShortArray(1600) { k -> (if (k % 2 == 0) volume else -volume).toShort() }
+        agc.process(b, b.size)
+        agc.speaking
+    }
+
+    @Test
+    fun ruido_da_sala_amplificado_nao_conta_como_fala() {
+        for (ruido in listOf(8, 15, 30)) {
+            val agc = AutoGain()
+            falas(agc, ruido, 50)
+            assertEquals("sala quieta ($ruido)", 0, falas(agc, ruido, 20))
+            assertTrue("fala de longe ($ruido)", falas(agc, ruido * 5) >= 4)
+            // Depois da fala, o silêncio volta a ser silêncio: é o que encerra a gravação do pedido
+            assertEquals("fim da fala ($ruido)", 0, falas(agc, ruido, 10))
+        }
+    }
+
+    @Test
+    fun so_atende_com_a_tela_em_uso() {
+        fun vale(on: Boolean = true, locked: Boolean = false, luna: Boolean = true, rest: Boolean = false) = WakeGate.allows(on, locked, luna, rest)
+        assertTrue("Luna na frente", vale())
+        assertTrue("Luna na frente, por cima do bloqueio", vale(locked = true))
+        assertTrue("outro app aberto", vale(luna = false, rest = true))
+        assertEquals("descanso de tela", false, vale(rest = true))
+        assertEquals("tela apagada", false, vale(on = false))
+        assertEquals("tela de bloqueio", false, vale(locked = true, luna = false))
+    }
+
     @Test
     fun pedido_junto_com_o_chamado() {
         // “oi luna [acende a luz]”: o reconhecedor do chamado marca o resto como [unk]

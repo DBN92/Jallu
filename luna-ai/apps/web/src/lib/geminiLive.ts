@@ -89,12 +89,17 @@ export class GeminiLiveConnection {
   private early: string[] = [];
 
   constructor(
-    private readonly session: GeminiSession,
     private readonly mic: MediaStream,
     private readonly h: Handlers,
   ) {}
 
-  start(initialText?: string) {
+  /** Já tem pedido em texto: não guarda a fala do começo */
+  private hasText = false;
+
+  /** Liga o microfone antes de a autorização chegar: o que a pessoa fala logo depois do bip fica guardado. */
+  listen(hasText = false) {
+    if (this.ctx || this.closed) return;
+    this.hasText = hasText;
     const ctx = new AudioContext();
     this.ctx = ctx;
     // Medidores de volume (bolinha da Luna): um na voz dela, outro no microfone (este não vai ao alto-falante)
@@ -119,15 +124,18 @@ export class GeminiLiveConnection {
       const data = floatToPcm16Base64(downsample(e.inputBuffer.getChannelData(0), ctx.sampleRate, 16000));
       if (!this.ready || this.ws?.readyState !== WebSocket.OPEN) {
         // Até ~7 s guardados: o começo da frase não se perde enquanto conecta
-        if (!initialText && this.early.length < EARLY_MAX) this.early.push(data);
+        if (!this.hasText && this.early.length < EARLY_MAX) this.early.push(data);
         return;
       }
       this.sendAudio(data);
     };
+  }
 
-    const ws = new WebSocket(`${this.session.wsUrl}?access_token=${encodeURIComponent(this.session.token)}`);
+  connect(session: GeminiSession, initialText?: string) {
+    if (this.closed) return;
+    const ws = new WebSocket(`${session.wsUrl}?access_token=${encodeURIComponent(session.token)}`);
     this.ws = ws;
-    ws.onopen = () => this.send({ setup: this.session.setup });
+    ws.onopen = () => this.send({ setup: session.setup });
     ws.onmessage = async (m) => {
       const text = typeof m.data === 'string' ? m.data : await (m.data as Blob).text();
       let raw: unknown;

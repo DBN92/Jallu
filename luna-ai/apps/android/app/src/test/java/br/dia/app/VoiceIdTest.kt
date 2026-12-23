@@ -1,5 +1,6 @@
 package br.dia.app
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -42,6 +43,16 @@ class VoiceIdTest {
         assertEquals(0.1235, back["Daniel"]!![0][0], 0.0001)
         assertEquals(2, back["Natália"]!!.size)
         assertEquals(0, VoiceId.parse("lixo").size)
+    }
+
+    @Test
+    fun repeteSoAFalaDoChamadoCurto() {
+        val clip = shortArrayOf(0, 1, 2, 3, 0)
+        assertArrayEquals(shortArrayOf(0, 1, 2, 3, 1, 2, 3, 1, 2, 3, 0), VoiceId.repeatCore(clip, 1, 4, 3))
+        assertArrayEquals(clip, VoiceId.repeatCore(clip, 1, 4, 1))
+        // limites fora do trecho não quebram
+        assertArrayEquals(shortArrayOf(1, 2, 1, 2), VoiceId.repeatCore(shortArrayOf(1, 2), -5, 99, 2))
+        assertArrayEquals(shortArrayOf(1, 2), VoiceId.repeatCore(shortArrayOf(1, 2), 9, 3, 4))
     }
 
     @Test

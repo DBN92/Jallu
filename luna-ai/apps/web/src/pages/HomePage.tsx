@@ -344,7 +344,11 @@ export default function HomePage() {
   useEffect(() => {
     void api('/api/tv/duck', { body: { on: voiceFocus } }).catch(() => undefined);
   }, [voiceFocus]);
-  useEffect(() => diag(`descanso de tela: ${ambient}`), [ambient]);
+  useEffect(() => {
+    diag(`descanso de tela: ${ambient}`);
+    usePresenceStore.setState({ resting: ambient });
+    return () => usePresenceStore.setState({ resting: false });
+  }, [ambient]);
   // App Android: avisa se a tela conduz a conversa e pausa o “Oi, Luna” enquanto a conversa usa o microfone
   useEffect(() => {
     nativeApp()?.setVoiceHandoff?.(appRealtime);

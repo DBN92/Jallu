@@ -92,6 +92,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         AppDiag.log("onStop (sleeping=$sleeping)")
         if (!sleeping) PresenceService.stop(this)
+        ListenService.onScreen = false
         super.onStop()
     }
 
@@ -115,6 +116,7 @@ class MainActivity : Activity() {
         super.onResume()
         AppDiag.log("onResume · brilho=${window.attributes.screenBrightness} · sleeping=$sleeping · web=${web != null}")
         visible = true
+        ListenService.onScreen = true
         // Abriu o app: sempre com o brilho normal
         if (restoreBrightness()) web?.evaluateJavascript("window.dispatchEvent(new CustomEvent('dia-native-undim'))", null)
         applyKeepOn()
@@ -721,6 +723,8 @@ class MainActivity : Activity() {
             runOnUiThread { try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (_: Exception) {} }
         }
 
+        /** Descanso de tela ou tela escurecida: o “Oi, Luna” não atende até alguém chegar perto */
+        @JavascriptInterface fun setResting(on: Boolean) { if (allowed()) ListenService.resting = on }
         @JavascriptInterface fun setVoiceHandoff(on: Boolean) { if (allowed()) ListenService.handoff = on }
 
         @JavascriptInterface fun setFullscreen(on: Boolean) { if (allowed()) { prefs.fullscreen = on; runOnUiThread { applyFullscreen() } } }

@@ -23,7 +23,7 @@ import { usePeople } from './stores/people';
 import { nativeApp } from './lib/native';
 import { RecadosLayer } from './components/Recados';
 import { DimOverlay } from './components/DimOverlay';
-import { usePresence } from './hooks/usePresence';
+import { usePresence, usePresenceStore } from './hooks/usePresence';
 import { useTv } from './stores/tv';
 import { GestureToast, useGestureToast, useGestureWatcher } from './gestures/useGestureWatcher';
 import { AirCursorLayer, useAirCursor } from './gestures/AirCursor';
@@ -183,6 +183,9 @@ export default function App() {
   useGestureWatcher(status === 'ready');
   useAirCursor(status === 'ready');
   usePresence(status === 'ready');
+  // Sem ninguém por perto (descanso ou tela escurecida), o “Oi, Luna” não atende
+  const resting = usePresenceStore((s) => s.resting || s.dimmed || s.sleeping);
+  useEffect(() => nativeApp()?.setResting?.(resting), [resting]);
   useEffect(() => {
     nativeApp()?.setDim?.(false);
     // Página nova: se a escuta do “Oi, Luna” ficou pausada por uma tela anterior (gravação, conversa), retoma

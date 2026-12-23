@@ -46,6 +46,24 @@ object VoiceId {
         return DoubleArray(arr.length()) { arr.getDouble(it) }
     }
 
+    /**
+     * O Vosk só dá assinatura com 50 quadros (0,5 s) de voz, e um “oi luna” natural costuma durar menos: era
+     * ignorado sem aviso. Repete o miolo (a fala) para chegar ao mínimo: a assinatura é uma média no tempo,
+     * então a repetição não muda de quem é a voz. No teste com 4 vozes sintéticas, 61 de 61 chamados
+     * ganharam assinatura (antes 50) e nenhuma voz repetida passou por outra pessoa.
+     */
+    fun repeatCore(clip: ShortArray, from: Int, to: Int, times: Int): ShortArray {
+        val a = from.coerceIn(0, clip.size)
+        val b = to.coerceIn(a, clip.size)
+        val core = b - a
+        val out = ShortArray(clip.size + core * (times - 1).coerceAtLeast(0))
+        clip.copyInto(out, 0, 0, b)
+        var at = b
+        repeat((times - 1).coerceAtLeast(0)) { clip.copyInto(out, at, a, b); at += core }
+        clip.copyInto(out, at, b, clip.size)
+        return out
+    }
+
     /** Quem disse? A pessoa mais parecida (só pessoas com amostras suficientes) e se passou do limite */
     fun identify(v: DoubleArray, profiles: Map<String, List<DoubleArray>>, rigor: String): Match {
         val scores = profiles.filter { it.value.size >= MIN_SAMPLES }.map { (name, s) -> name to cosine(v, mean(s)) }.sortedByDescending { it.second }

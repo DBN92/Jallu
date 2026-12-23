@@ -8,10 +8,27 @@ import kotlin.math.sqrt
 /**
  * Ganho automático: quem fala baixo ou longe do tablet chega ao reconhecedor com volume bom.
  * Mede o volume a cada bloco de 100 ms, sobe devagar e desce rápido (sem estourar).
- * Valores escolhidos no teste com vozes sintéticas: alvo 1200, ganho máximo 10x.
+ * Valores escolhidos no teste com vozes sintéticas em sala com eco: com alvo 2500 e até 60x, o “Oi, Luna”
+ * a 4 m foi ouvido 17 de 24 vezes (antes, com 1200 e 10x, 6 de 24), sem acordar mais com TV ou ruído.
  */
-class AutoGain(private val target: Float = 1200f, private val maxGain: Float = 10f) {
+class AutoGain(private val target: Float = 2500f, private val maxGain: Float = 60f) {
     private var gain = 1f
+
+    // Volume do microfone (antes do ganho) nos últimos 5 s; o menor é o ruído da sala
+    private val levels = FloatArray(50)
+    private var count = 0
+    private var slowGain = 1f
+
+    /** Ruído da sala e maior volume recente, sem o ganho (para o diagnóstico) */
+    val noise: Float get() = if (count == 0) 0f else (0 until min(count, levels.size)).minOf { levels[it] }
+    val peak: Float get() = if (count == 0) 0f else (0 until min(count, levels.size)).maxOf { levels[it] }
+
+    /**
+     * O último bloco tem alguém falando? Com ganho alto o ruído da sala também sai forte, então volume
+     * sozinho não basta: ou passa na régua antiga (até 10x), ou está bem acima do ruído da sala.
+     */
+    var speaking = false
+        private set
 
     fun process(buf: ShortArray, n: Int) {
         var i = 0
@@ -20,9 +37,10 @@ class AutoGain(private val target: Float = 1200f, private val maxGain: Float = 1
             var sum = 0.0
             for (k in i until end) sum += buf[k].toDouble() * buf[k]
             val rms = sqrt(sum / max(1, end - i)).toFloat()
-            // Silêncio absoluto: mantém o ganho atual
-            val want = if (rms > 25f) min(maxGain, max(1f, target / rms)) else gain
-            gain += (want - gain) * (if (want < gain) 0.5f else 0.15f)
+            gain = step(gain, rms, target, maxGain)
+            slowGain = step(slowGain, rms, 1200f, 10f)
+            levels[count++ % levels.size] = rms
+            speaking = rms * slowGain > 380f || (rms * gain > 790f && rms > 2.5f * noise)
             for (k in i until end) {
                 val v = buf[k] * gain
                 buf[k] = v.coerceIn(-32768f, 32767f).toInt().toShort()
@@ -30,6 +48,22 @@ class AutoGain(private val target: Float = 1200f, private val maxGain: Float = 1
             i = end
         }
     }
+
+    private fun step(now: Float, rms: Float, target: Float, most: Float): Float {
+        // Silêncio absoluto: mantém o ganho atual
+        val want = if (rms > 250f / most) min(most, max(1f, target / rms)) else now
+        return now + (want - now) * (if (want < now) 0.5f else 0.15f)
+    }
+}
+
+/**
+ * Quando o “Oi, Luna” vale: só com a tela em uso, para não acordar à toa com TV ou conversa. A Luna aparece
+ * por cima do bloqueio; com ela na frente, o que conta é o descanso de tela, que termina quando a câmera
+ * percebe alguém perto ou no toque.
+ */
+object WakeGate {
+    fun allows(screenOn: Boolean, locked: Boolean, onScreen: Boolean, resting: Boolean): Boolean =
+        screenOn && if (onScreen) !resting else !locked
 }
 
 object WakeMatch {

@@ -7,7 +7,7 @@
 
 O app abre as mesmas telas da Luna, que se atualizam sozinhas junto com o servidor. Ele também faz o que o navegador não consegue:
 
-- **"Oi, Luna" com a tela desligada** e sem gritar:
+- **"Oi, Luna"** sem gritar, só com a tela em uso (apagada, bloqueada ou em descanso, ela não atende até alguém chegar perto):
   - a escuta é **off-line, no próprio tablet** (Vosk, modelo em português de 32 MB, baixado uma única vez);
   - um **ganho automático** ajuda quem fala baixo ou longe;
   - nenhum áudio sai do tablet antes do chamado.
@@ -20,7 +20,7 @@ O app abre as mesmas telas da Luna, que se atualizam sozinhas junto com o servid
 2. Abra o arquivo baixado e permita "instalar apps desta fonte" quando o Android pedir.
 3. No app, informe o endereço da Luna (o mesmo do navegador, ex.: `http://192.168.15.6:PORTA`) e entre com seu usuário.
 4. Em **Configurações → App Android (tablet)**:
-   - ligue o **"Oi, Luna" com a tela desligada**: na primeira vez ele baixa o modelo de voz;
+   - ligue o **"Oi, Luna"**: na primeira vez ele baixa o modelo de voz;
    - toque em **Permitir** para "Aparecer sobre outros apps", necessário para abrir sozinho ao ligar;
    - toque em **Liberar** para o uso em segundo plano, porque a Samsung costuma fechar apps para economizar bateria.
 

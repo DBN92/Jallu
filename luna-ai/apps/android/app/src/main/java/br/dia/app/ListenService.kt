@@ -35,7 +35,7 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 
 /**
- * Escuta o chamado “Oi, Luna” o tempo todo (também com a tela desligada), no próprio tablet:
+ * Escuta o chamado “Oi, Luna” no próprio tablet, com a tela em uso (apagada, bloqueada ou em descanso, não: ver WakeGate):
  *  1. Vosk off-line, restrito ao chamado “oi luna” (e iscas parecidas) — nenhum áudio sai do aparelho;
  *  2. ao ouvir, toca um sinal e reconhece o pedido (reconhecimento de fala do Android);
  *  3. manda o texto para a Luna (mesmo caminho seguro da Siri) e fala a resposta.
@@ -61,6 +61,12 @@ class ListenService : Service() {
 
         /** A tela da Luna está aberta com a voz em tempo real (OpenAI): ela conduz a conversa */
         @Volatile var handoff = false
+
+        /** A página está em descanso ou escurecida (ninguém por perto) */
+        @Volatile var resting = false
+
+        /** A Luna está na frente, inclusive por cima do bloqueio */
+        @Volatile var onScreen = false
 
         fun send(ctx: Context, action: String, name: String? = null) {
             val i = Intent(ctx, ListenService::class.java).setAction(action)
@@ -197,6 +203,13 @@ class ListenService : Service() {
         }
     }
 
+    private fun wakeAllowed() = WakeGate.allows(
+        screenOn = getSystemService(PowerManager::class.java).isInteractive,
+        locked = getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked,
+        onScreen = onScreen,
+        resting = resting,
+    )
+
     private fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun startListening() {
@@ -223,10 +236,18 @@ class ListenService : Service() {
                 val utter = java.io.ByteArrayOutputStream()
                 var fed = 0L
                 var uttStart = 0L
+                var awake = true
                 while (listening) {
                     val n = record.read(buf, 0, buf.size)
                     if (n <= 0) continue
                     gain.process(buf, n)
+                    val now = wakeAllowed()
+                    if (now != awake) {
+                        awake = now
+                        AppDiag.log(if (awake) "escuta: tela em uso, atendendo o “Oi, Luna”" else "escuta: tela apagada, bloqueada ou em descanso, sem atender")
+                    }
+                    // O som é descartado aqui mesmo: só segue medindo o ruído da sala, para responder logo na volta
+                    if (!awake) continue
                     if (utter.size() < 16000 * 2 * 15) for (k in 0 until n) { utter.write(buf[k].toInt() and 0xff); utter.write((buf[k].toInt() shr 8) and 0xff) }
                     fed += n
                     if (rec.acceptWaveForm(buf, n)) {
@@ -234,10 +255,10 @@ class ListenService : Service() {
                         val score = WakeMatch.score(json)
                         val now = System.currentTimeMillis()
                         // Diagnóstico: cada vez que algo pareceu “oi luna”, aceito ou não
-                        if (score > 0f) AppDiag.log("chamado ${if (score >= threshold) "aceito" else "recusado"}: confiança ${"%.2f".format(score)} (mínimo ${"%.2f".format(threshold)}, sensibilidade ${prefs.sensitivity})")
+                        if (score > 0f) AppDiag.log("chamado ${if (score >= threshold) "aceito" else "recusado"}: confiança ${"%.2f".format(score)} (mínimo ${"%.2f".format(threshold)}, sensibilidade ${prefs.sensitivity}) · voz ${gain.peak.toInt()}, ruído ${gain.noise.toInt()}")
                         if (score >= threshold && now - lastWake > 2500 && !voiceAllows(json, utter.toByteArray(), uttStart)) {
-                            // voz que não é de quem foi cadastrado (ex.: TV): ignora e continua ouvindo
-                            lastWake = now
+                            // voz que não é de quem foi cadastrado (ex.: TV): ignora e continua ouvindo. Não conta
+                            // como chamado: quem repetir “Oi, Luna” em seguida é ouvido na hora
                             utter.reset()
                             uttStart = fed
                             continue
@@ -312,10 +333,7 @@ class ListenService : Service() {
             gain.process(buf, n)
             for (k in 0 until n) { utter.write(buf[k].toInt() and 0xff); utter.write((buf[k].toInt() shr 8) and 0xff) }
             frames++
-            var sum = 0.0
-            for (k in 0 until n) sum += buf[k].toDouble() * buf[k]
-            val voiced = Math.sqrt(sum / n) > 380
-            if (voiced) { spoke = true; silent = 0 } else silent++
+            if (gain.speaking) { spoke = true; silent = 0 } else silent++
             if (!spoke && frames >= 6) return false
             if (spoke && silent >= 8) break
         }
@@ -339,12 +357,23 @@ class ListenService : Service() {
         val to = (((end + 0.35) * 16000).toLong() - uttStart).coerceIn(0, bytes.size / 2L).toInt() * 2
         if (to - from < 16000 / 4 * 2) return null
         val clip = toShorts(bytes, from, to)
+        fun vectorOf(pcm: ShortArray): DoubleArray? = Recognizer(m, 16000f, WakeMatch.GRAMMAR).use { r ->
+            r.setSpeakerModel(spk)
+            var i = 0
+            var found: DoubleArray? = null
+            while (i < pcm.size && found == null) {
+                val n = minOf(1600, pcm.size - i)
+                if (r.acceptWaveForm(pcm.copyOfRange(i, i + n), n)) found = VoiceId.vector(r.result)
+                i += n
+            }
+            found ?: VoiceId.vector(r.finalResult)
+        }
         return try {
-            Recognizer(m, 16000f, WakeMatch.GRAMMAR).use { r ->
-                r.setSpeakerModel(spk)
-                var i = 0
-                while (i < clip.size) { val n = minOf(1600, clip.size - i); r.acceptWaveForm(clip.copyOfRange(i, i + n), n); i += n }
-                VoiceId.vector(r.finalResult)
+            vectorOf(clip) ?: run {
+                // Chamado dito rápido: repete só a fala (0,05 s de folga) até o Vosk ter voz suficiente
+                val a = (((start - 0.05) * 16000).toLong() - uttStart).toInt() - from / 2
+                val b = (((end + 0.05) * 16000).toLong() - uttStart).toInt() - from / 2
+                (2..4).firstNotNullOfOrNull { vectorOf(VoiceId.repeatCore(clip, a, b, it)) }
             }
         } catch (_: Throwable) { null }
     }

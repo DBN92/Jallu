@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Mic, Trash2 } from 'lucide-react';
 import { nativeApp } from '../lib/native';
 
@@ -14,6 +14,10 @@ type EnrollEvent = { state: 'baixando' | 'gravando' | 'ok' | 'erro'; name: strin
 /** Pessoas sugeridas (a casa pediu só estas duas por enquanto) */
 const SUGGESTED = ['Daniel', 'Natália'];
 const GOAL = 6;
+/** “De longe”: tempo para andar até o lugar de costume e quantas amostras grava em seguida, sem tocar na tela */
+const WALK_SECONDS = 10;
+const FAR_SAMPLES = 4;
+const FAR_TRIES = 8;
 
 /**
  * Ajustes › App Android › Vozes que chamam a Luna: cada pessoa grava algumas vezes “Oi, Luna”; o app
@@ -31,6 +35,21 @@ export function VoiceIdSettings() {
   const [st, setSt] = useState<VoiceIdStatus | null>(read);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  /** Gravação de longe em andamento: amostras que faltam e tentativas restantes */
+  const far = useRef<{ left: number; tries: number } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const enrollFar = (name: string) => {
+    setBusy(name);
+    far.current = { left: FAR_SAMPLES, tries: FAR_TRIES };
+    const tick = (s: number) => {
+      if (s === 0) return void bridge?.voiceEnroll?.(name);
+      setMsg({ text: `${name}: vá até onde você costuma chamar a Luna. Começa em ${s} s. A cada bip, diga “Oi, Luna” no tom normal (${FAR_SAMPLES} vezes).` });
+      timer.current = window.setTimeout(() => tick(s - 1), 1000);
+    };
+    tick(WALK_SECONDS);
+  };
 
   useEffect(() => {
     const on = (e: Event) => {
@@ -38,9 +57,21 @@ export function VoiceIdSettings() {
       if (d.state === 'baixando') setMsg({ text: 'Baixando o modelo de assinatura de voz (13 MB, só desta vez)…' });
       else if (d.state === 'gravando') setMsg({ text: `${d.name}: fale “Oi, Luna” agora, no seu tom normal.` });
       else {
+        const f = far.current;
+        if (f) {
+          f.tries--;
+          if (d.state === 'ok') f.left--;
+          if (f.left > 0 && f.tries > 0) {
+            setMsg({ text: `${d.name}: ${d.state === 'ok' ? 'guardada' : 'não ouvi essa'}. Faltam ${f.left}; espere o próximo bip.` });
+            timer.current = window.setTimeout(() => bridge?.voiceEnroll?.(d.name), 1500);
+            return;
+          }
+          far.current = null;
+        }
         setBusy(null);
-        if (d.state === 'ok') {
-          setMsg({ text: `Amostra ${d.count} de ${d.name} guardada.${d.count < GOAL ? ' Grave mais algumas, de lugares diferentes da sala.' : ''}` });
+        if (f && f.left > 0) setMsg({ text: `Faltaram ${f.left} amostras de longe. ${d.message || 'Tente um pouco mais perto.'}`, bad: true });
+        else if (d.state === 'ok') {
+          setMsg({ text: `Amostra ${d.count} de ${d.name} guardada.${f ? ' Pronto, pode testar daí mesmo.' : d.count < GOAL ? ' Grave mais algumas e use “De longe”.' : ''}` });
           const now = read();
           // Primeira pessoa com amostras suficientes: começa a observar (sem barrar ninguém ainda)
           if (now && now.mode === 'off' && d.count >= now.minSamples) bridge?.setVoiceMode?.('observe');
@@ -67,7 +98,7 @@ export function VoiceIdSettings() {
       <div>
         <p>Vozes que chamam a Luna</p>
         <p className="mt-0.5 text-xs text-white/50">
-          Cada pessoa grava “Oi, Luna” umas {GOAL} vezes (sem TV ligada, de pontos diferentes da sala). O tablet guarda só a assinatura da voz — números, não a gravação — e ela não sai do aparelho.
+          Cada pessoa grava “Oi, Luna” umas {GOAL} vezes, sem TV ligada. Use também “De longe”: só com amostras gravadas perto do tablet, ela costuma não reconhecer quem chama do outro lado da sala. O tablet guarda só a assinatura da voz — números, não a gravação — e ela não sai do aparelho.
         </p>
       </div>
       {names.map((n) => (
@@ -89,6 +120,13 @@ export function VoiceIdSettings() {
               className="flex items-center gap-1.5 rounded-full bg-cyan-400/20 px-3 py-1.5 text-xs text-cyan-50 disabled:opacity-40"
             >
               <Mic className="h-3.5 w-3.5" /> {busy === n ? 'Gravando…' : 'Gravar'}
+            </button>
+            <button
+              disabled={!!busy}
+              onClick={() => enrollFar(n)}
+              className="rounded-full bg-cyan-400/20 px-3 py-1.5 text-xs text-cyan-50 disabled:opacity-40"
+            >
+              De longe
             </button>
             {count(n) > 0 && (
               <button
