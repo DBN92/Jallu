@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ExternalLink, X } from 'lucide-react';
 import type { NewsDto, NewsItemDto, NewsTopic } from '@luna/shared/types';
 import { api } from '../services/api';
@@ -104,6 +105,12 @@ export function NewsCard({ className = '', max = 30 }: { className?: string; max
     return () => window.clearInterval(t);
   }, [open, items.length]);
   useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  useEffect(() => {
     track.current?.scrollTo({ left: 0 });
     setIdx(0);
   }, [cur]);
@@ -154,9 +161,11 @@ export function NewsCard({ className = '', max = 30 }: { className?: string; max
           ›
         </button>
       </div>
-      {open && (
+      {open &&
+        // No corpo da página: dentro do cartão (transform/blur) o “fixed” ficaria preso no canto
+        createPortal(
         <div className="pn-news-modal" onClick={() => setOpen(null)}>
-          <article className="pn-news-read" onClick={(e) => e.stopPropagation()}>
+          <article className="pn-news-read" role="dialog" aria-modal="true" aria-label={open.title} onClick={(e) => e.stopPropagation()}>
             <button className="pn-x pn-news-x" onClick={() => setOpen(null)} aria-label="Fechar">
               <X className="h-4 w-4" />
             </button>
@@ -171,8 +180,9 @@ export function NewsCard({ className = '', max = 30 }: { className?: string; max
               <ExternalLink className="h-4 w-4" /> Ler a matéria no site
             </button>
           </article>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }
