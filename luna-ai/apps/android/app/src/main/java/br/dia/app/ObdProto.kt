@@ -62,6 +62,9 @@ object ObdPace {
     /** O adaptador reapareceu depois de sumir por um tempo */
     fun arrived(absentSince: Long, now: Long) = absentSince > 0 && now - absentSince >= AWAY_MS
 
+    /** Quem achou o adaptador foi a leitura normal, antes da espiada: se é chegada, também pergunta ao carro */
+    fun forceOnFound(forced: Boolean, absentSince: Long, now: Long) = forced || arrived(absentSince, now)
+
     /** Espera até a próxima leitura completa */
     fun nextFull(running: Boolean, fastSince: Long, now: Long, everyMin: Int): Long =
         if (running && (fastSince <= 0 || now - fastSince < FAST_MAX_MS)) FAST_MS else everyMin.coerceIn(5, 60) * 60_000L

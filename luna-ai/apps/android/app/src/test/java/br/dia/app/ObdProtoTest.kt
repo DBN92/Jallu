@@ -58,6 +58,14 @@ class ObdProtoTest {
         assertTrue(ObdPace.peekUseful(t + 5 * 60_000L, t))
     }
 
+    @Test fun chegadaVistaPelaLeituraNormal() {
+        val t = 10_000_000L
+        assertTrue(ObdPace.forceOnFound(false, t, t + 3 * 60_000L))   // voltou depois de sumir: pergunta ao carro
+        assertFalse(ObdPace.forceOnFound(false, t, t + 60_000L))      // piscada curta
+        assertFalse(ObdPace.forceOnFound(false, 0, t))                // nunca sumiu: poupa a bateria
+        assertTrue(ObdPace.forceOnFound(true, 0, t))                  // "Ler agora"
+    }
+
     @Test fun poupaBateria() {
         assertFalse(ObdPace.askCar(12.4, false))   // parado: só lê a bateria
         assertTrue(ObdPace.askCar(14.0, false))    // motor ligado

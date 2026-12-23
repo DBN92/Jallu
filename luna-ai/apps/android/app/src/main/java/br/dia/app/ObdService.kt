@@ -258,6 +258,11 @@ class ObdService : Service() {
         if (prefs.url.isBlank() || prefs.token.isBlank()) return JSONObject().put("ok", false).put("msg", "Falta ativar o tablet (Configurações › Ponte do carro)")
         state = "procurando"
         val (dev, rssi) = scan() ?: return JSONObject().put("ok", false).put("msg", "Carro fora de alcance")
+        // A leitura normal pode achar o carro antes da espiada: a chegada vale do mesmo jeito
+        if (!forced && ObdPace.forceOnFound(false, absentSince, System.currentTimeMillis())) {
+            AppDiag.log("carro: adaptador voltou (leitura normal), perguntando ao carro")
+            forced = true
+        }
         val name = try { dev.name } catch (_: Exception) { null } ?: "OBDII"
         prefs.obdMac = dev.address
         var lastErr = ""
