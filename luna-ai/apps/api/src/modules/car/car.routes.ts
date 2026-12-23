@@ -154,6 +154,7 @@ export async function carRoutes(app: FastifyInstance) {
   // Abastecimentos
   app.post('/api/car/fuel', { preHandler: requireAuth }, async (req) => {
     const r = car.addFuel(fuelBody.parse(req.body));
+    car.askKmAfterFuel(r.record);
     return { ...r.status, created: r.record.id };
   });
   app.delete('/api/car/fuel/:id', { preHandler: requireAuth }, async (req) => car.removeFuel(id.parse(req.params).id));

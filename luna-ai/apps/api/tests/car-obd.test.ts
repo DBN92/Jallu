@@ -260,4 +260,61 @@ describe('Ponte do carro: combustível', () => {
     expect(reads).toHaveLength(2);
     expect(reads[1]!.body).toMatch(/^12\.033 km/);
   });
+
+  it('pergunta o km na chegada, sem repetir antes de 3 dias nem de madrugada', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'car-km-'));
+    dirs.push(dir);
+    let now = new Date('2026-12-16T15:00:00Z');
+    const car = new CarService(dir, 'America/Sao_Paulo', () => now);
+    car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, tankL: 50, km: 12000 });
+    const asks: string[] = [];
+    car.notify = (title, _b, tag) => tag === 'carro-km' && asks.push(title);
+    const read = (iso: string) => {
+      now = new Date(iso);
+      car.obdReport(parseObd(off('12.5'), {}, now));
+    };
+    read('2026-12-16T15:05:00Z');
+    read('2026-12-16T18:00:00Z'); // chegou, mas o km é de hoje
+    expect(asks).toHaveLength(0);
+    read('2026-12-20T03:00:00Z'); // chegou à meia-noite: não incomoda
+    expect(asks).toHaveLength(0);
+    read('2026-12-20T15:00:00Z'); // chegou de dia
+    expect(asks).toEqual(['Quantos km está marcando?']);
+    read('2026-12-20T15:05:00Z'); // parado em casa
+    read('2026-12-20T20:00:00Z'); // outra chegada no mesmo dia
+    read('2026-12-22T20:00:00Z');
+    expect(asks).toHaveLength(1);
+    read('2026-12-23T20:00:00Z'); // 3 dias depois, ainda sem km
+    expect(asks).toHaveLength(2);
+    car.setKm(12300);
+    read('2026-12-25T20:00:00Z');
+    expect(asks).toHaveLength(2);
+    // carro que informa a distância pelo OBD2 não precisa perguntar
+    now = new Date('2026-12-30T20:00:00Z');
+    car.obdReport(parseObd(fuelOn(null, 8287), {}, now));
+    expect(asks).toHaveLength(2);
+  });
+
+  it('km informado no dia entra no abastecimento que ficou sem km', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'car-km-'));
+    dirs.push(dir);
+    let now = new Date('2026-12-16T15:00:00Z');
+    const car = new CarService(dir, 'America/Sao_Paulo', () => now);
+    car.setCar({ model: 'Peugeot 2008', year: null, nickname: null, color: null, plateEnd: null, uf: null, insurer: null, tankL: 50, km: 12000 });
+    const asks: string[] = [];
+    car.notify = (title, _b, tag) => tag === 'carro-km' && asks.push(title);
+    const fill = { date: '2026-12-16', km: null, liters: 40, total: 160, fuel: 'etanol' as const, full: true, place: null };
+    const a1 = car.addFuel(fill).record;
+    car.askKmAfterFuel(a1);
+    expect(asks).toEqual(['Qual é o km do painel?']);
+    car.setKm(12100);
+    expect(car.status().fuel.fills.find((f) => f.id === a1.id)!.km).toBe(12100);
+    // com km, não pergunta; abastecimento de outro dia não é alterado
+    car.askKmAfterFuel(car.addFuel({ ...fill, km: 12200 }).record);
+    expect(asks).toHaveLength(1);
+    const a3 = car.addFuel(fill).record;
+    now = new Date('2026-12-18T15:00:00Z');
+    car.setKm(12400);
+    expect(car.status().fuel.fills.find((f) => f.id === a3.id)!.km).toBeNull();
+  });
 });

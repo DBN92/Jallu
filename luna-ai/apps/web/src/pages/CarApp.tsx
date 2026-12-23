@@ -20,6 +20,7 @@ export default function CarApp() {
   const [look, setLook] = useState(false);
   const st = useCar((s) => s.status);
   const glass = useLiveGlass();
+  const [askKm, setAskKm] = useAskKm(() => setTab('home'));
   useCarManifest();
 
   const TABS = [
@@ -44,7 +45,7 @@ export default function CarApp() {
         </div>
         <InstallGuide />
         <PushAsk />
-        <CarView key={tab} section={tab} />
+        <CarView key={`${tab}:${askKm}`} section={tab} startKm={askKm > 0} />
       </div>
       <nav className="cr-bar-app">
         <button className="cr-mic" onClick={() => setTalk(true)} aria-label="Falar com a Luna">
@@ -53,7 +54,7 @@ export default function CarApp() {
         <span className="cr-talk">Falar</span>
         <div className="cr-apptabs">
           {TABS.map(({ k, label, Icon }) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => (setAskKm(0), setTab(k))}>
               <Icon size={21} />
               {label}
             </button>
@@ -68,6 +69,26 @@ export default function CarApp() {
       )}
     </div>
   );
+}
+
+/** Aviso “Quantos km está marcando?” (?km=1): abre direto na folha do km, com o app fechado ou já aberto */
+function useAskKm(goHome: () => void) {
+  const state = useState(() => (new URLSearchParams(location.search).get('km') === '1' ? 1 : 0));
+  const set = state[1];
+  const home = useRef(goHome);
+  home.current = goHome;
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has('km')) history.replaceState(null, '', location.pathname);
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null;
+      if (d?.type !== 'luna-open' || !d.url || new URL(d.url, location.origin).searchParams.get('km') !== '1') return;
+      home.current();
+      set((n) => n + 1);
+    };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
+  }, [set]);
+  return state;
 }
 
 /** Troca o manifesto, o ícone e o nome para que “Adicionar à Tela de Início” crie o app “Carro” */

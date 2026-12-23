@@ -731,7 +731,7 @@ export class ToolExecutor {
               combustivel: fuel,
               consumo_deste_tanque_km_l: v?.kmL ?? null,
               media_km_l: r.status.fuel.avgKmL,
-              aviso: kmF == null ? 'Sem o km do painel não dá para calcular o consumo: pergunte o km se fizer sentido.' : undefined,
+              aviso: kmF == null ? 'Faltou o km do painel, sem ele não dá para calcular o consumo nem o tanque. Pergunte agora quantos km está marcando; quando responder, use car_log só com o km (ele entra neste abastecimento).' : undefined,
             },
             action: { tool: 'car_fuel', ok: true, summary: `Carro: abastecimento ${r.record.liters.toLocaleString('pt-BR')} L · ${brl(r.record.total)}` },
           };

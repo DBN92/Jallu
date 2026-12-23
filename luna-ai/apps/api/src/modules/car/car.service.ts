@@ -100,6 +100,11 @@ export interface CarObdStore {
 /** Aviso de leitura no celular: no máximo um a cada 30 min (com o motor ligado a ponte lê de minuto em minuto) */
 const OBD_READ_PUSH_MS = 30 * 60_000;
 
+/** Sem leitura da ponte por esse tempo = o carro saiu; a leitura seguinte é a chegada */
+const KM_AWAY_MS = 15 * 60_000;
+/** Na chegada, pergunta o km se ele tem pelo menos esses dias (e no máximo uma vez a cada esses dias) */
+export const KM_ASK_DAYS = 3;
+
 /** Bateria parada abaixo disso (duas leituras seguidas) = avisar */
 export const OBD_LOW_V = 12.0;
 
@@ -414,8 +419,34 @@ export class CarService {
     this.s.car.kmAt = this.now().toISOString();
     this.kmTypedByHand();
     this.logKm(this.today(), km);
+    // Abasteceu hoje e não anotou o km: este é o km daquele abastecimento (sem ele não há consumo nem tanque)
+    const fill = this.s.fuel[this.s.fuel.length - 1];
+    if (fill && fill.km == null && fill.date === this.today() && !this.s.fuel.some((f) => f.km != null && f.km > km)) fill.km = km;
     this.save();
     return this.status();
+  }
+
+  /** Abasteceu pela tela sem dizer o km: pergunta na hora (por voz, a própria Luna pergunta na conversa) */
+  askKmAfterFuel(rec: CarFuelRecord) {
+    const today = this.today();
+    if (rec.km != null || rec.date !== today) return;
+    this.s.sent.km = today;
+    this.save();
+    this.notify('Qual é o km do painel?', 'Faltou o km deste abastecimento. Com ele eu calculo o consumo e o tanque.', 'carro-km');
+  }
+
+  /** O carro chegou: se o km está velho, pergunta (este carro pode não informar o km pelo OBD2) */
+  private askKmOnArrival(r: CarObdReading) {
+    const c = this.s.car;
+    if (!c || r.odometer != null || r.sinceClear != null) return;
+    const today = this.today();
+    const h = this.hour();
+    if (h < 7 || h >= 22) return;
+    if (daysBetween(c.kmAt.slice(0, 10), today) < KM_ASK_DAYS) return;
+    const last = this.s.sent.km;
+    if (last && daysBetween(last, today) < KM_ASK_DAYS) return;
+    this.s.sent.km = today;
+    this.notify('Quantos km está marcando?', `O último que eu tenho é ${fmtKm(c.km)}. Toque para digitar ou diga à Luna.`, 'carro-km');
   }
 
   saveItem(b: Omit<CarItem, 'id'> & { id?: string }) {
@@ -614,6 +645,7 @@ export class CarService {
   obdReport(r: CarObdReading) {
     const o = (this.s.obd ??= { last: null, lastFull: null, log: [] });
     const prevCodes = new Set([...(o.lastFull?.stored ?? []), ...(o.lastFull?.pending ?? []), ...(o.lastFull?.permanent ?? [])]);
+    const arrived = !!o.last && Date.parse(r.at) - Date.parse(o.last.at) >= KM_AWAY_MS;
     o.last = r;
     const today = this.today();
     if (r.ecu) {
@@ -659,6 +691,7 @@ export class CarService {
       o.readPushAt = this.now().toISOString();
       this.notify('Leitura feita e atualizada', this.readSummary(), 'carro-leitura');
     }
+    if (arrived) this.askKmOnArrival(r);
     this.save();
     return this.status().obd;
   }

@@ -84,6 +84,8 @@ describe('Carro: serviço', () => {
 
 describe('Carro: rotas', () => {
   it('cadastra, atualiza km, registra serviço com foto da nota e exige login', async () => {
+    // A pasta de dados dos testes é a mesma para todos: tira o carro deixado por outro arquivo
+    rmSync(join(__dirname, '.tmp', 'car.json'), { force: true });
     ctx = await makeApp();
     let r = await ctx.inject('PUT', '/api/car', { model: 'Peugeot 2008', km: 12000, plateEnd: '7', uf: 'sp', presets: ['oil', 'insurance'] });
     expect(r.status).toBe(200);
