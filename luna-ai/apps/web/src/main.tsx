@@ -10,6 +10,7 @@ import './styles/themes.css';
 import { applyCalmMotion, applyTheme } from './lib/theme';
 import { useSettings } from './stores/settings';
 import { diag, startDiag } from './lib/diag';
+import { watchMotion } from './lib/smooth';
 import { usePresenceStore } from './hooks/usePresence';
 
 // Mudanças da tela que podem escurecer tudo
@@ -21,6 +22,7 @@ usePresenceStore.subscribe((s, p) => {
 
 // Diagnóstico (o que a tela fez, em ordem) — para investigar problemas que só acontecem no tablet
 startDiag(__LUNA_BUILD__);
+watchMotion();
 navigator.serviceWorker?.addEventListener('controllerchange', () => diag('versão nova da tela: recarregando'));
 // Atualização automática: o iPhone e o tablet deixam o app aberto em segundo plano por dias e só procuram
 // versão nova ao abrir do zero. Então procura também ao voltar para o app e a cada 15 min; achou, a

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, X } from 'lucide-react';
 import type { NewsDto, NewsItemDto, NewsTopic } from '@luna/shared/types';
@@ -50,7 +50,7 @@ function interleave(items: NewsItemDto[], topics: NewsTopic[]) {
  * Manchetes do dia num carrossel que anda sozinho (uma por vez, com a foto da matéria). Arraste para o
  * lado para passar; toque para ver o resumo e abrir no site. Jornais e assuntos: Ajustes › Notícias.
  */
-export function NewsCard({ className = '', max = 30 }: { className?: string; max?: number }) {
+export const NewsCard = memo(function NewsCard({ className = '', max = 30 }: { className?: string; max?: number }) {
   const [data, setData] = useState<NewsDto | null>(cache?.data ?? null);
   const [tab, setTab] = useState<Tab>('tudo');
   const [open, setOpen] = useState<NewsItemDto | null>(null);
@@ -137,9 +137,10 @@ export function NewsCard({ className = '', max = 30 }: { className?: string; max
         ))}
       </div>
       <div className="pn-news-track" ref={track} onScroll={onScroll} onPointerDown={hold} onWheel={hold}>
-        {items.map((i) => (
+        {items.map((i, k) => (
           <button key={i.id} className={`pn-news-slide ${i.image ? 'img' : ''}`} onClick={() => setOpen(i)}>
-            {i.image && <img src={i.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.display = 'none')} />}
+            {/* Só as vizinhas (e a primeira, para a volta): a foto já está pronta quando o cartão desliza */}
+            {i.image && (k === 0 || Math.abs(k - idx) <= 2) && <img src={i.image} alt="" decoding="async" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.display = 'none')} />}
             <span className="pn-news-txt">
               <small>
                 {TOPIC_LABEL[i.topic]} · {i.sourceName}
@@ -185,4 +186,4 @@ export function NewsCard({ className = '', max = 30 }: { className?: string; max
         )}
     </div>
   );
-}
+});

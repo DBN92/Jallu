@@ -1,4 +1,5 @@
 import type { LiveBgId } from './catalog';
+import { covered, dragging } from '../lib/smooth';
 
 /**
  * Desenhos dos fundos (canvas). Para o tablet A9+ e a Fire TV:
@@ -6,7 +7,15 @@ import type { LiveBgId } from './catalog';
  * - no máximo 30 quadros por segundo, e param quando a tela some (aba escondida);
  * - `still`: desenha um quadro só e não anima (Reduzir animações / movimento reduzido do aparelho).
  */
-type Ctx = { box: HTMLElement; host: HTMLElement; still: boolean };
+type Ctx = {
+  box: HTMLElement;
+  host: HTMLElement;
+  still: boolean;
+  /** Tempo mínimo entre desenhos (ms); padrão 33 = 30 por segundo */
+  gap?: () => number;
+  /** A cada quadro da tela, para medir a fluidez */
+  onFrame?: (now: number) => void;
+};
 type Frame = () => void;
 
 export function startLiveBg(id: LiveBgId, o: Ctx): () => void {
@@ -59,21 +68,31 @@ export function startLiveBg(id: LiveBgId, o: Ctx): () => void {
   else {
     let raf = 0;
     let last = 0;
+    let wait = 0;
     const tick = (now: number) => {
+      // Tapado pelo descanso de tela ou pela voz: não desenha nada, só confere de vez em quando
+      if (covered()) {
+        wait = window.setTimeout(() => (raf = requestAnimationFrame(tick)), 400);
+        return;
+      }
       raf = requestAnimationFrame(tick);
-      if (now - last < 33) return;
+      o.onFrame?.(now);
+      // Com o dedo arrastando, o fundo espera: a tela inteira fica para o que está sob o dedo
+      if (dragging(now) || now - last < (o.gap?.() ?? 33)) return;
       last = now;
       t++;
       frame();
     };
     const vis = () => {
       cancelAnimationFrame(raf);
+      clearTimeout(wait);
       if (document.visibilityState === 'visible') raf = requestAnimationFrame(tick);
     };
     vis();
     document.addEventListener('visibilitychange', vis);
     cleanups.push(() => {
       cancelAnimationFrame(raf);
+      clearTimeout(wait);
       document.removeEventListener('visibilitychange', vis);
     });
   }
@@ -352,6 +371,11 @@ const BUILDERS: Record<LiveBgId, (k: Kit) => Frame> = {
       }
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
+      // Entre uma passagem e outra do trenó, a camada da frente (tela inteira) sai da composição
+      const f = (t % EVERY) - 60;
+      const busy = trail.length > 0 || (f >= 0 && f <= SLED);
+      ov.style.display = busy ? '' : 'none';
+      if (!busy) return;
       og.clearRect(0, 0, ov.width, ov.height);
       drawSled(t);
       og.globalCompositeOperation = 'lighter';

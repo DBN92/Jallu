@@ -8,6 +8,7 @@ import { cameraFrame, HandTracker, loadRecognizer } from './recognizer';
 import { acquireCamera, releaseCamera } from '../lib/deviceCamera';
 import { airActive } from './AirCursor';
 import { voiceOpen } from '../lib/voiceScreen';
+import { whenCalm } from '../lib/smooth';
 import { feedPresence } from '../hooks/usePresence';
 
 interface GestureToastState {
@@ -129,6 +130,7 @@ export function useGestureWatcher(enabled: boolean) {
             if (!img) continue;
             let tr = trackers.get(src);
             if (!tr) trackers.set(src, (tr = new HandTracker()));
+            await whenCalm(); // a análise trava o desenho: espera o carrossel ou a rolagem terminar
             const d = await tr.analyze(img);
             if (img instanceof ImageBitmap) img.close();
             let st = stabilizers.get(src);

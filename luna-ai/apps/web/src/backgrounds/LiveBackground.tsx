@@ -2,6 +2,14 @@ import { useEffect, useRef } from 'react';
 import { useSettings } from '../stores/settings';
 import { useWeather } from '../hooks/useWeather';
 import { liveBgForWeather, type LiveBgId } from './catalog';
+import { diag } from '../lib/diag';
+import { FrameMeter } from '../lib/frameMeter';
+import { FxGovernor, readFx, saveFx } from '../lib/smooth';
+
+/** Mede a fluidez da tela inicial em janelas de 10 s e anota no diagnóstico de vez em quando */
+const WINDOW_MS = 10_000;
+const REPORT_MS = 10 * 60_000;
+let reportedAt = -Infinity;
 
 /**
  * Camada de fundo animado atrás dos cartões da tela inicial. Fica como primeiro filho da tela,
@@ -23,11 +31,41 @@ export function LiveBackground({ weatherCode, isDay, preview, fixed }: { weather
     let stop: (() => void) | null = null;
     let alive = true;
     let size = '';
+    const fx = new FxGovernor(readFx());
+    const lite = () => document.documentElement.classList.toggle('fx-lite', fx.level >= 1);
+    lite();
+    let meter = new FrameMeter();
+    let from = 0;
+    let prev = 0;
+    const onFrame = (now: number) => {
+      // Começo da tela e volta do descanso não contam (carregar não é engasgo da animação)
+      if (now - prev > 1000) {
+        from = now + 3000;
+        meter = new FrameMeter();
+      }
+      prev = now;
+      if (now < from) return;
+      meter.push(now);
+      if (now - from < WINDOW_MS) return;
+      const m = meter.summary();
+      meter = new FrameMeter();
+      from = now;
+      if (!m) return;
+      const changed = fx.push(m);
+      if (changed) {
+        saveFx(fx.level);
+        lite();
+      }
+      if (changed || now - reportedAt > REPORT_MS) {
+        reportedAt = now;
+        diag(`painel: ${m.fps} quadros/s · pior ${m.worst} ms · ${m.slowPct}% lentos · efeitos nível ${fx.level}${changed ? ' (mudou agora)' : ''}`);
+      }
+    };
     const run = () =>
       void import('./engines').then(({ startLiveBg }) => {
         if (!alive) return;
         stop?.();
-        stop = startLiveBg(id, { box, host, still });
+        stop = startLiveBg(id, { box, host, still, gap: () => (fx.level === 2 ? 66 : 33), onFrame });
       });
     // Recomeça quando a tela muda de tamanho (girar o tablet)
     const ro = new ResizeObserver(() => {

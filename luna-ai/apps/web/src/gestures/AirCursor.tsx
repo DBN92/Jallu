@@ -9,6 +9,7 @@ import { errorMessage } from '../services/api';
 import { AirCursor, PalmWake, type AirEvent, type AirFrame, type Pt } from './airCursor';
 import { HandTracker, loadRecognizer } from './recognizer';
 import { voiceOpen } from '../lib/voiceScreen';
+import { whenCalm } from '../lib/smooth';
 
 interface AirState {
   mode: 'off' | 'idle' | 'active';
@@ -165,6 +166,8 @@ export function useAirCursor(enabled: boolean) {
           await sleep(QUIET_MS);
           continue;
         }
+        // Só procurando a mão: não atrapalha o que desliza na tela (com o cursor em uso, segue direto)
+        if (mode === 'idle') await whenCalm();
         let d;
         try {
           d = await tracker.analyze(v);

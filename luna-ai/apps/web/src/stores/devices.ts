@@ -42,7 +42,14 @@ export const useDevices = create<DevicesState>((set, get) => ({
       set({ loading: false });
     }
   },
-  upsert: (d) => set((s) => ({ devices: { ...s.devices, [d.entityId]: { ...s.devices[d.entityId], ...d } } })),
+  upsert: (d) =>
+    set((s) => {
+      const old = s.devices[d.entityId];
+      const next = { ...old, ...d };
+      // Aviso repetido, sem novidade: não redesenha a tela inteira
+      if (old && JSON.stringify(old) === JSON.stringify(next)) return s;
+      return { devices: { ...s.devices, [d.entityId]: next } };
+    }),
   setHa: (c) => set({ haConnected: c }),
   toggle: async (d) => {
     // Resposta imediata na tela (otimista); o estado real do servidor confirma em seguida

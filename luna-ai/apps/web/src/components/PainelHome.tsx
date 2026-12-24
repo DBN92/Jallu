@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Baby, Bed, CarFront, Film, LayoutGrid, Moon, Pause, Play, PowerOff, SendHorizontal, Server, Sparkles, Sun, Video, X } from 'lucide-react';
 import type { CameraDto, DeviceDto, SystemStatusDto, TvPanelDto, TvSceneIcon } from '@luna/shared/types';
@@ -736,7 +736,7 @@ function lastVisit(iso: string | null) {
  * Caixa de areia com a foto de um gato por vez ocupando o cartão inteiro, e as informações por cima.
  * Troca sozinha (o gato em alerta vem primeiro e fica mais tempo); arrastar passa; ⏸ deixa parado.
  */
-function CatSlides({ cats, auto, onToggle, title, onOpen }: { cats: CatInfo[]; auto: boolean; onToggle: () => void; title: string; onOpen: () => void }) {
+const CatSlides = memo(function CatSlides({ cats, auto, onToggle, title, onOpen }: { cats: CatInfo[]; auto: boolean; onToggle: () => void; title: string; onOpen: () => void }) {
   const list = useMemo(() => [...cats.filter((c) => c.alert), ...cats.filter((c) => !c.alert)], [cats]);
   const track = useRef<HTMLDivElement>(null);
   const [idx, setIdx] = useState(0);
@@ -768,7 +768,7 @@ function CatSlides({ cats, auto, onToggle, title, onOpen }: { cats: CatInfo[]; a
       <div className="pn-cs-track" ref={track} onScroll={onScroll} onPointerDown={() => (held.current = Date.now() + 8000)}>
         {list.map((c) => (
           <div key={c.id} className={`pn-cs-slide ${c.photo ? '' : 'nophoto'}`}>
-            {c.photo ? <img src={`/api/litter/cats/${c.id}/photo?v=${c.photo}`} alt="" draggable={false} /> : <span className="pn-cs-emoji">🐱</span>}
+            {c.photo ? <img src={`/api/litter/cats/${c.id}/photo?v=${c.photo}`} alt="" decoding="async" draggable={false} /> : <span className="pn-cs-emoji">🐱</span>}
             <span className="pn-cs-shade" />
             <span className="pn-cs-info">
               <b>{c.name}</b>
@@ -804,4 +804,7 @@ function CatSlides({ cats, auto, onToggle, title, onOpen }: { cats: CatInfo[]; a
       )}
     </div>
   );
-}
+},
+  // As funções mudam a cada desenho do painel, mas dependem só destes valores
+  (a, b) => a.cats === b.cats && a.auto === b.auto && a.title === b.title,
+);

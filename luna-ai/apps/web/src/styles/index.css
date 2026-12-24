@@ -253,7 +253,7 @@ select option { background: #050c14; }
 }
 
 /* Tela de voz aberta: o que está atrás dela não é desenhado (cartões com vidro, céu, câmeras) */
-html.voice-open .layout-root { visibility: hidden; }
+html:is(.voice-open, .ambient-full) .layout-root { visibility: hidden; }
 
 /* Onda do assistente de voz (só transform: leve) */
 .voice-wave i { flex: 1; border-radius: 2px; background: linear-gradient(180deg, #00e5ff, #3aa8ff); box-shadow: 0 0 6px rgba(0, 229, 255, 0.6); transform-origin: center; transform: scaleY(0.35); opacity: 0.55; }

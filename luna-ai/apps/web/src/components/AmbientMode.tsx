@@ -178,8 +178,13 @@ export function AmbientMode({ now, weather, onExit, hint, greet }: { now: Date; 
   const theme = useSettings((s) => s.theme);
   // Enquanto o descanso cobre a tela, as animações da tela inicial (por baixo) ficam pausadas
   useEffect(() => {
-    document.documentElement.classList.add('ambient-on');
-    return () => document.documentElement.classList.remove('ambient-on');
+    const root = document.documentElement.classList;
+    root.add('ambient-on');
+    const hide = setTimeout(() => root.add('ambient-full'), 1200); // depois da entrada, que ainda mostra o fundo
+    return () => {
+      clearTimeout(hide);
+      root.remove('ambient-on', 'ambient-full');
+    };
   }, []);
 
   // Tema Sereno: fotos em tela cheia

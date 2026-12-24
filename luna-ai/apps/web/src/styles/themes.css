@@ -605,6 +605,10 @@ html.painel .m-chip { background: #0d1424; }
   background: linear-gradient(160deg, rgba(186, 230, 253, 0.1), rgba(15, 30, 52, 0.28)) !important; border-color: rgba(165, 243, 252, 0.18) !important;
   -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.14), 0 6px 18px rgba(0, 0, 0, 0.18); }
 .pn-glass .pn-key.on { background: linear-gradient(160deg, rgba(165, 243, 252, 0.2), rgba(14, 116, 144, 0.3)) !important; border-color: rgba(165, 243, 252, 0.45) !important; }
+/* Aparelho que não acompanha o desfoque sobre o fundo animado (lib/smooth.ts): mesmo vidro, sem desfocar */
+html.fx-lite .pn-glass :is(.pn-key, .pn-scene, .pn-card, .pn-menu-btn, .m-chip) { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(160deg, rgba(40, 66, 96, 0.62), rgba(12, 22, 40, 0.72)) !important; }
+html.fx-lite .pn-glass .pn-key.on { background: linear-gradient(160deg, rgba(70, 120, 145, 0.62), rgba(14, 80, 104, 0.68)) !important; }
+.pn-news-slide, .pn-cs-slide { contain: layout paint; }
 .pn-label { font-size: 11px; font-weight: 600; letter-spacing: 0.13em; text-transform: uppercase; color: rgba(224, 242, 254, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pn-hint { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.7; }
 .pn-spacer { flex: 1; min-height: 12px; }
