@@ -195,6 +195,12 @@ export class CamerasService {
     return res;
   }
 
+  /** A última foto guardada, na hora (só câmeras diretas; as outras respondem com a foto normal). */
+  async lastSnapshot(entityId: string): Promise<Response> {
+    if (ENTITY_RE.test(entityId) && this.direct?.isDirect(entityId)) return this.direct.lastSnapshot(entityId);
+    return this.snapshot(entityId);
+  }
+
   /** Quadro para análise de gestos: área recortada (câmeras diretas) ou a foto inteira (HA). */
   async gestureFrame(entityId: string): Promise<Response> {
     if (!ENTITY_RE.test(entityId)) throw badRequest('Câmera inválida.');

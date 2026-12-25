@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -8,6 +8,7 @@ import { ONVIF_PORTS, OnvifClient, OnvifError } from '../../integrations/onvif/o
 import type { Db } from '../../lib/db';
 import { AppError, badRequest, notFound } from '../../lib/errors';
 import { PROJECT_ROOT } from '../../config/env';
+import { TsRelay } from './ts-relay';
 
 export const DIRECT_PREFIX = 'camera.luna_';
 const IDLE_MS = 45_000;
@@ -56,6 +57,12 @@ const parseZone = (z: string | null): Zone | null => {
 
 const DOWN_AFTER = 3;
 const DOWN_MS = 5 * 60_000;
+/** Conexão aberta mas sem foto nova há este tempo = travada: fecha, e o próximo pedido abre outra */
+const STALLED_MS = 60_000;
+/** Vídeo original chegando e o conversor não entrega nada neste tempo: esta câmera volta a converter direto */
+const LIVE_FAIL_MS = 10_000;
+/** A última foto só aparece enquanto o vídeo abre se for recente */
+const LAST_SHOT_MS = 10 * 60_000;
 
 type Row = { id: string; name: string; url: string; username: string | null; password: string | null; transport: string; onvifPort: number | null; gestureZone: string | null };
 
@@ -67,7 +74,23 @@ interface Outputs {
   gesture: boolean;
 }
 
+/** Conversor do vídeo ao vivo (H.264/HLS), alimentado pela memória do repasse: não abre outra conexão na câmera */
+interface Live {
+  proc: ChildProcess;
+  dir: string;
+  exited: boolean;
+  stop: () => void;
+}
+
 interface Session {
+  /** Vídeo original na memória (ausente quando a câmera usa a conversão direta) */
+  relay?: TsRelay;
+  live?: Live;
+  liveSeq: number;
+  /** O repasse não serve para esta câmera: abrir de novo sem ele */
+  retryDirect?: boolean;
+  /** Fechada por ter parado de mandar imagem */
+  stalled?: boolean;
   /** Falhou por recusar o protocolo: abrir de novo já com o outro */
   retryOther?: boolean;
   /** Tempo sem uso até desligar */
@@ -162,9 +185,10 @@ interface Source {
 
 /**
  * Câmeras lidas pela própria Luna, sem o Home Assistant (ex.: Yoosee H.265 por UDP, que o HA não processa).
- * Um único ffmpeg por câmera (uma só conexão: as Yoosee aceitam poucas), que grava uma foto por segundo e
- * liga só as saídas em uso: vídeo H.264 (HLS, toca em iPhone/Android/Fire TV) enquanto alguém assiste e
- * quadros de gestos enquanto são analisados. Codificar H.264 é o que mais pesa na CPU, então quem só pede
+ * Uma só conexão por câmera (as Yoosee aceitam poucas): um ffmpeg que grava a foto atual e repassa o vídeo
+ * original para a memória (TsRelay). O vídeo H.264 (HLS, toca em iPhone/Android/Fire TV) é outro ffmpeg, que
+ * lê dessa memória só enquanto alguém assiste: abre rápido, sem reconectar. Se o repasse não servir para uma
+ * câmera, ela volta à conversão direta (`noRelay`). Quadros de gestos só enquanto são analisados. Codificar H.264 é o que mais pesa na CPU, então quem só pede
  * fotos (painéis, a cada poucos segundos) não liga o vídeo. Ao pedir uma saída desligada, ou quando uma
  * saída fica 45 s sem uso, o ffmpeg reabre com as saídas certas; sem uso nenhum, desliga.
  */
@@ -437,6 +461,8 @@ export class DirectCamerasService {
       }
       const cur = this.sessions.get(entityId);
       const live = cur && !cur.exited ? cur : undefined;
+      // Vídeo com a câmera já conectada: só liga o conversor
+      if (live?.relay && need === 'hls' && (!live.live || live.live.exited)) this.startLive(entityId, live);
       if (live && has(live, need)) {
         touch(live, need);
         return live;
@@ -455,6 +481,7 @@ export class DirectCamerasService {
     const old = this.sessions.get(entityId);
     const p = (async () => {
       if (old) {
+        await this.keepShot(entityId, old);
         old.replaced = true;
         await this.stop(entityId);
         await old.closed;
@@ -484,7 +511,9 @@ export class DirectCamerasService {
     const url = src.url;
     const scale = "scale=w='min(960,iw)':h=-2";
     // Só fotos: decodifica apenas os quadros-chave (um a cada poucos segundos). A nuvem Tuya pode demorar a mandá-los.
-    const keyOnly = !out.hls && !out.gesture && !src.tuya;
+    const relay = this.noRelay.has(entityId) ? undefined : new TsRelay();
+    const direct = out.hls && !relay;
+    const keyOnly = !direct && !out.gesture && !src.tuya;
     const args = [
       '-hide_banner',
       '-nostdin',
@@ -495,16 +524,10 @@ export class DirectCamerasService {
       ...(keyOnly ? ['-skip_frame', 'nokey'] : []),
       ...this.input(url, this.transportOf(r, src)),
       // Vídeo H.264 leve (toca em tudo); 10 quadros/s, largura até 960 px — só enquanto alguém assiste
-      ...(out.hls
-        ? [
-            '-map', '0:v:0', '-an',
-            '-vf', `fps=10,${scale}`,
-            '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
-            '-g', '10', '-keyint_min', '10', '-sc_threshold', '0', '-b:v', '1200k', '-maxrate', '1600k', '-bufsize', '3200k',
-            // trechos de 1 s: o vídeo começa a tocar mais cedo
-            '-f', 'hls', '-hls_time', '1', '-hls_list_size', '6', '-hls_flags', 'delete_segments+omit_endlist+independent_segments',
-            '-hls_segment_filename', join(dir, 'seg%05d.ts'), join(dir, 'index.m3u8'),
-          ]
+      ...(direct ? hlsOutput(dir) : []),
+      // Vídeo original, sem recodificar (quase não pesa), para a memória da Luna
+      ...(relay
+        ? ['-map', '0:v:0', '-an', '-c:v', 'copy', '-f', 'mpegts', '-mpegts_flags', '+pat_pmt_at_frames', '-flush_packets', '1', '-muxdelay', '0', '-muxpreload', '0', 'pipe:1']
         : []),
       // Foto atual: 1 por segundo, ou a cada quadro-chave
       '-map', '0:v:0', ...(keyOnly ? ['-vf', scale, '-fps_mode', 'passthrough'] : ['-vf', `fps=1,${scale}`]), '-q:v', '6', '-f', 'image2', '-update', '1', join(dir, 'latest.jpg'),
@@ -513,13 +536,16 @@ export class DirectCamerasService {
         ? ['-map', '0:v:0', '-vf', `fps=4,${zoneCrop(parseZone(r.gestureZone))}scale='min(1280,iw)':-2`, '-q:v', '5', '-f', 'image2', '-update', '1', join(dir, 'gesture.jpg')]
         : []),
     ];
-    const proc = spawn(ff, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const proc = spawn(ff, args, { stdio: ['ignore', relay ? 'pipe' : 'ignore', 'pipe'] });
+    if (relay) proc.stdout!.on('data', (d: Buffer) => relay.push(d));
     let closed!: () => void;
     const now = Date.now();
     const s: Session = {
       idleMs: src.tuya ? IDLE_TUYA_MS : IDLE_MS,
       proc,
       dir,
+      relay,
+      liveSeq: 0,
       lastUsed: now,
       out,
       hlsUsed: now,
@@ -535,10 +561,14 @@ export class DirectCamerasService {
     });
     proc.on('close', () => {
       s.exited = true;
+      s.live?.stop();
       if (this.sessions.get(entityId) === s) this.sessions.delete(entityId);
       // Nuvem Tuya sem nenhuma imagem neste formato: a próxima tentativa (automática) usa o outro
       const gotImage = existsSync(join(dir, 'latest.jpg'));
-      if (!src.tuya && !s.replaced) {
+      if (relay && !gotImage && !s.replaced && RELAY_REFUSED.test(s.stderr.join('\n'))) {
+        this.noRelay.add(entityId);
+        s.retryDirect = true;
+      } else if (!src.tuya && !s.replaced) {
         const t = this.transportOf(r, src);
         if (gotImage) {
           if (this.transportTry.has(r.id)) void this.keepTransport(r, t);
@@ -550,7 +580,7 @@ export class DirectCamerasService {
           console.warn(`[câmera] ${r.name}: recusou ${t.toUpperCase()} (${redact(s.stderr.slice(-2).join(' | '))}); próxima tentativa em ${other.toUpperCase()}`);
         }
       }
-      if (src.tuya && !s.replaced && !gotImage) {
+      if (src.tuya && !s.replaced && !s.retryDirect && (!gotImage || s.stalled)) {
         const list = this.kindsFn();
         const next = list[(list.indexOf(src.tuya.kind) + 1) % list.length] ?? src.tuya.kind;
         this.tuyaKind.set(src.tuya.id, next);
@@ -569,12 +599,88 @@ export class DirectCamerasService {
       }
     });
     this.sessions.set(entityId, s);
+    if (relay && out.hls) this.startLive(entityId, s);
     return s;
+  }
+
+  /** Câmeras em que o repasse não funcionou (formato que não cabe em MPEG-TS): convertem direto da conexão */
+  private noRelay = new Set<string>();
+
+  /** Liga o conversor do vídeo ao vivo, começando pelos últimos segundos já na memória. */
+  private startLive(entityId: string, s: Session) {
+    const ff = this.ffmpegPath();
+    if (!ff || !s.relay) return;
+    s.live?.stop();
+    const dir = join(s.dir, `live${++s.liveSeq}`);
+    mkdirSync(dir);
+    const proc = spawn(
+      ff,
+      ['-hide_banner', '-loglevel', 'error', '-filter_threads', '1', '-analyzeduration', '500000', '-fflags', '+genpts+discardcorrupt', '-f', 'mpegts', '-i', 'pipe:0', ...hlsOutput(dir)],
+      { stdio: ['pipe', 'ignore', 'pipe'] },
+    );
+    let err = '';
+    proc.stderr!.on('data', (d: Buffer) => (err = (err + d.toString()).slice(-1000)));
+    proc.stdin!.on('error', () => undefined); // conversor fechou no meio de uma escrita
+    let stopped = false;
+    const live: Live = {
+      proc,
+      dir,
+      exited: false,
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        detach();
+        proc.stdin!.destroy();
+        proc.kill('SIGKILL'); // só lê da memória: não há conexão com a câmera para encerrar
+      },
+    };
+    const detach = s.relay.attach(proc.stdin!, () => live.stop());
+    const ended = () => {
+      if (live.exited) return;
+      live.exited = true;
+      detach();
+      if (!stopped) console.warn(`[câmera] conversor do vídeo de ${entityId} parou: ${redact(err).trim().split('\n').slice(-2).join(' | ')}`);
+      void rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    };
+    proc.on('close', ended);
+    proc.on('error', ended);
+    s.live = live;
+    s.out.hls = true;
+  }
+
+  /** O conversor não entregou vídeo: esta câmera passa a converter direto da conexão, como antes. */
+  private useDirect(entityId: string, s: Session) {
+    if (s.retryDirect) return;
+    s.retryDirect = true;
+    this.noRelay.add(entityId);
+    console.warn(`[câmera] ${entityId}: o vídeo pela memória não abriu; convertendo direto da câmera`);
+    if (this.sessions.get(entityId) === s && !this.starting.has(entityId)) void this.reopen(entityId, { ...s.out, hls: true }).catch(() => undefined);
+  }
+
+  /** Última foto de cada câmera, para mostrar na hora enquanto o vídeo abre */
+  private shots = new Map<string, { at: number; body: Buffer }>();
+
+  private async keepShot(entityId: string, s: Session) {
+    const file = join(s.dir, 'latest.jpg');
+    const [st, body] = await Promise.all([stat(file).catch(() => null), readFile(file).catch(() => null)]);
+    if (st && body && isWholeJpeg(body)) this.shots.set(entityId, { at: st.mtimeMs, body });
+  }
+
+  /** A foto mais recente já guardada, sem conectar nem esperar a câmera (404 se não houver uma recente). */
+  async lastSnapshot(entityId: string): Promise<Response> {
+    const s = this.sessions.get(entityId);
+    if (s) await this.keepShot(entityId, s);
+    const shot = this.shots.get(entityId);
+    if (!shot || Date.now() - shot.at > LAST_SHOT_MS) throw new AppError(404, 'Ainda não há foto recente desta câmera.', 'no_last_shot');
+    return new Response(shot.body, { status: 200, headers: { 'content-type': 'image/jpeg' } });
   }
 
   /** Espera um arquivo da sessão aparecer (ou o ffmpeg falhar). */
   private async waitFile(entityId: string, s: Session, name: string, ms: number): Promise<string> {
-    const file = join(s.dir, name);
+    const relayed = name === 'index.m3u8' && !!s.relay;
+    const file = join((relayed && s.live?.dir) || s.dir, name);
+    const live = s.live;
+    const opened = Date.now();
     const until = Date.now() + ms;
     while (Date.now() < until) {
       if (s.exited) throw new AppError(502, `A Luna não conseguiu ler a câmera: ${explain(s.stderr.join('\n'), 1)}`, 'camera_error');
@@ -582,7 +688,16 @@ export class DirectCamerasService {
         const st = await stat(file).catch(() => null);
         if (st && st.size > 0) return file;
       }
-      await new Promise((r) => setTimeout(r, 250));
+      // A câmera está mandando imagem (vídeo no repasse ou, sem ele, já saiu foto)
+      const since = relayed ? (s.relay!.firstDataAt ?? statSync(join(s.dir, 'latest.jpg'), { throwIfNoEntry: false })?.birthtimeMs ?? null) : null;
+      if (since !== null) {
+        const fed = Date.now() - Math.max(opened, since);
+        if (!live || live.exited || fed > LIVE_FAIL_MS) {
+          this.useDirect(entityId, s);
+          throw new AppError(502, 'O vídeo desta câmera não abriu.', 'camera_error');
+        }
+      }
+      await new Promise((r) => setTimeout(r, 50));
     }
     // Sem nada em tempo hábil: encerra para tentar do zero na próxima vez
     if (this.sessions.get(entityId) === s) await this.stop(entityId);
@@ -607,7 +722,7 @@ export class DirectCamerasService {
           this.transportTry.delete(entityId.slice(DIRECT_PREFIX.length));
           throw new AppError(502, 'A câmera recusou por UDP e por TCP (erro 400): não é o protocolo. Na Yoosee costuma ser a senha (trocada no app Yoosee ou depois de resetar a câmera) — confira em Ajustes › Câmeras diretas. Se a senha estiver certa, desligue a câmera da tomada por 10 s.', 'camera_refused');
         }
-        if ((s.replaced || s.retryOther) && attempt < 2) continue;
+        if ((s.replaced || s.retryOther || s.retryDirect) && attempt < 3) continue;
         throw e;
       }
     }
@@ -709,7 +824,7 @@ export class DirectCamerasService {
     const s = this.sessions.get(entityId);
     if (!s || s.exited || !s.out.hls || !SEGMENT_RE.test(path)) throw new AppError(404, 'Sessão de vídeo expirada.', 'hls_expired');
     touch(s, 'hls');
-    const body = await readFile(join(s.dir, path)).catch(() => null);
+    const body = await readFile(join(s.live?.dir ?? s.dir, path)).catch(() => null);
     if (!body) throw new AppError(404, 'Trecho de vídeo indisponível.', 'hls_missing');
     return new Response(body, { status: 200, headers: { 'content-type': path.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp2t' } });
   }
@@ -746,6 +861,7 @@ export class DirectCamerasService {
     const s = this.sessions.get(entityId);
     if (!s) return;
     this.sessions.delete(entityId);
+    s.live?.stop();
     s.proc.kill('SIGTERM');
     setTimeout(() => !s.exited && s.proc.kill('SIGKILL'), 3000).unref();
   }
@@ -757,6 +873,20 @@ export class DirectCamerasService {
       if (now - s.lastUsed > s.idleMs) {
         void this.stop(id);
         continue;
+      }
+      // Conectada, mas sem foto nova (ex.: endereço da nuvem Tuya que parou): fecha para abrir de novo
+      const shot = statSync(join(s.dir, 'latest.jpg'), { throwIfNoEntry: false });
+      if (shot && now - shot.mtimeMs > STALLED_MS) {
+        console.warn(`[câmera] ${id}: sem imagem nova há ${Math.round((now - shot.mtimeMs) / 1000)} s; reabrindo`);
+        s.stalled = true;
+        void this.stop(id);
+        continue;
+      }
+      // Ninguém assiste mais: desliga só o conversor, a câmera continua conectada
+      if (s.relay && s.out.hls && now - s.hlsUsed > s.idleMs) {
+        s.live?.stop();
+        s.live = undefined;
+        s.out.hls = false;
       }
       // Ainda em uso, mas alguma saída cara parou de ser pedida: reabre sem ela
       const out: Outputs = { hls: s.out.hls && now - s.hlsUsed <= s.idleMs, gesture: s.out.gesture && now - s.gestureUsed <= s.idleMs };
@@ -770,6 +900,22 @@ export class DirectCamerasService {
     await Promise.all([...this.sessions.keys()].map((id) => this.stop(id)));
   }
 }
+
+/** Vídeo H.264 leve (toca em tudo): 10 quadros/s, largura até 960 px, em HLS */
+const hlsOutput = (dir: string) => [
+  '-map', '0:v:0', '-an',
+  '-vf', "fps=10,scale=w='min(960,iw)':h=-2",
+  '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
+  // Trechos de 1 s. Não usar menores: com 0,5 s o ffmpeg escreve TARGETDURATION:0 e o iPhone recusa o vídeo
+  '-g', '10', '-keyint_min', '10', '-sc_threshold', '0', '-b:v', '1200k', '-maxrate', '1600k', '-bufsize', '3200k',
+  '-f', 'hls', '-hls_time', '1', '-hls_list_size', '6', '-hls_flags', 'delete_segments+omit_endlist+independent_segments+temp_file',
+  '-hls_segment_filename', join(dir, 'seg%05d.ts'), join(dir, 'index.m3u8'),
+];
+
+const isWholeJpeg = (b: Buffer) => b.length > 500 && b[0] === 0xff && b[1] === 0xd8 && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
+
+/** O formato do vídeo da câmera não pôde ser repassado em MPEG-TS */
+const RELAY_REFUSED = /Could not write header|Error opening output|not currently supported in container/i;
 
 /** Filtro de recorte do ffmpeg para a área de gestos (coordenadas pares, exigidas pelo codificador). */
 function zoneCrop(z: Zone | null): string {

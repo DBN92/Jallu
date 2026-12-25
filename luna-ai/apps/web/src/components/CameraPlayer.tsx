@@ -43,12 +43,15 @@ function LiveCameraPlayer({ camera, className = '', imagesOnly = false }: { came
   const [message, setMessage] = useState<string | null>(null);
   const snapFailed = useRef(false);
   const [broken, setBroken] = useState(false);
+  // Última foto guardada pela Luna: aparece na hora, até o vídeo começar
+  const [poster, setPoster] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     let hls: { destroy: () => void } | null = null;
     setMode('loading');
     setMessage(null);
+    setPoster(camera.stream && !imagesOnly ? `/api/cameras/${camera.entityId}/last-snapshot?t=${Date.now()}` : null);
 
     const fallback = (msg?: string) => {
       if (cancelled) return;
@@ -59,13 +62,17 @@ function LiveCameraPlayer({ camera, className = '', imagesOnly = false }: { came
     (async () => {
       if (!camera.stream || imagesOnly) return fallback();
       try {
+        // Baixa o player enquanto o servidor abre a câmera
+        const native = !!video.current?.canPlayType('application/vnd.apple.mpegurl');
+        const player = native ? null : import('hls.js');
+        player?.catch(() => undefined);
         const { url } = await api<{ url: string }>(`/api/cameras/${camera.entityId}/stream`, { method: 'POST' });
         const el = video.current;
         if (cancelled || !el) return;
-        if (el.canPlayType('application/vnd.apple.mpegurl')) {
+        if (!player) {
           el.src = url;
         } else {
-          const { default: Hls } = await import('hls.js');
+          const { default: Hls } = await player;
           if (!Hls.isSupported()) return fallback('Este navegador não toca vídeo ao vivo; mostrando imagens.');
           // backBufferLength: não guarda o que já passou (antes crescia sem limite com a câmera aberta)
           const h = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2, maxBufferLength: 6, maxMaxBufferLength: 10, backBufferLength: 4 });
@@ -130,6 +137,9 @@ function LiveCameraPlayer({ camera, className = '', imagesOnly = false }: { came
       )}
       {mode === 'images' && broken && (
         <div className="font-hud absolute inset-0 grid place-items-center px-6 text-center text-sm text-cyan-100/60">Sem imagem da câmera no momento — tentando de novo…</div>
+      )}
+      {mode === 'loading' && poster && (
+        <img src={poster} alt="" className="absolute inset-0 h-full w-full object-contain" onError={() => setPoster(null)} />
       )}
       {mode === 'loading' && (
         <div className="absolute inset-0 grid place-items-center text-cyan-200">

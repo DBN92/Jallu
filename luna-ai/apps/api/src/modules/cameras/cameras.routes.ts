@@ -23,6 +23,11 @@ export async function cameraRoutes(app: FastifyInstance) {
     pipe(reply, await cameras.snapshot(idParam.parse(req.params).entityId)),
   );
 
+  // A última foto já guardada, sem esperar a câmera: aparece enquanto o vídeo abre
+  app.get('/api/cameras/:entityId/last-snapshot', { preHandler: requireAuth }, async (req, reply) =>
+    pipe(reply, await cameras.lastSnapshot(idParam.parse(req.params).entityId)),
+  );
+
   // ~3 quadros/s por aparelho que analisa gestos
   app.get('/api/cameras/:entityId/gesture-frame', { preHandler: requireAuth, config: { rateLimit: { max: 400, timeWindow: '1 minute' } } }, async (req, reply) =>
     pipe(reply, await cameras.gestureFrame(idParam.parse(req.params).entityId)),
