@@ -1,0 +1,13 @@
+export declare const SAFE: RegExp;
+export declare function lines(raw: string): string[];
+export declare function noAnswer(raw: string): boolean;
+export declare function voltage(raw: string): number | null;
+export declare function frames(raw: string): number[][];
+export declare function pidData(raw: string, pid: string): number[] | null;
+export declare function supported(answers: Record<string, string>): string[];
+export declare function mil(raw: string): { on: boolean; count: number } | null;
+export declare function dtc(a: number, b: number): string;
+export declare function dtcs(raw: string, mode?: string, can?: boolean): string[];
+export declare function protocol(raw: string): { id: string; name: string; can: boolean } | null;
+export declare function distance(raw: string, pid: string): number | null;
+export declare function coolant(raw: string): number | null;
