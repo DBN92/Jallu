@@ -1,0 +1,26 @@
+# Instalado por scripts/controle-setup.sh
+[Unit]
+Description=Luna: liga e desliga os serviços Docker da lista
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /DATA/AppData/luna-controle/luna-controle.py
+Restart=always
+RestartSec=5
+RuntimeDirectory=luna-controle
+RuntimeDirectoryMode=0755
+# Dá tempo de terminar um desligamento em andamento
+KillMode=mixed
+TimeoutStopSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/DATA/AppData/luna-controle
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE
+
+[Install]
+WantedBy=multi-user.target

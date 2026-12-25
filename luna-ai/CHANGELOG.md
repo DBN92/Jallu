@@ -1,6 +1,7 @@
 # O que mudou
 
 ## 2026-12
+- Sistemas: chave para ligar e desligar cada serviço do servidor (só administrador), com confirmação; o que for desligado ali não volta sozinho nem gera aviso de queda.
 - Tela inicial (Painel): barra com processador, memória, temperatura e disco do servidor rolando no topo; vem desligada, liga em Ajustes › Tema.
 - Voz em tempo real: mostra "Ouvindo…" na hora e guarda o que você fala enquanto a conversa abre.
 - App do tablet 1.0.39: "Oi, Luna, acende a luz" numa frase só vai direto para a voz em tempo real.

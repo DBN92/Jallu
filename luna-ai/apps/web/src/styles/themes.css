@@ -1002,6 +1002,11 @@ html.calm-motion .pn-dial, html.calm-motion .pn-key, html.calm-motion .pn-bar i 
 .sy-row b { font-weight: 600; }
 .sy-row b.ok { color: #a7f3d0; }
 .sy-row b.down { color: #fecaca; }
+.sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 0 24px; }
+.sc-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(125, 211, 252, 0.08); min-width: 0; }
+.sc-row b { display: block; font-size: 14.5px; font-weight: 600; }
+.sc-row small { display: block; font-size: 12px; color: rgba(203, 213, 225, 0.7); }
+.sc-row small.down { color: #fecaca; }
 .sy-empty { font-size: 13px; color: rgba(148, 163, 184, 0.9); padding: 8px 0; }
 .sy-empty-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-size: 14px; }
 .sy-btn { padding: 9px 16px; border-radius: 12px; background: #a5f3fc; color: #070b14; font-weight: 600; font-size: 13.5px; }

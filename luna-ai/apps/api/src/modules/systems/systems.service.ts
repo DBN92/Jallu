@@ -81,6 +81,8 @@ export class SystemsService {
   private timer: NodeJS.Timeout | null = null;
   private saveAt = 0;
   notify: (title: string, body: string, tag: string) => void = () => undefined;
+  /** Desligado de propósito pela tela Sistemas: não avisa queda */
+  isOff: (name: string) => Promise<boolean> = async () => false;
 
   constructor(
     dataDir: string,
@@ -213,7 +215,7 @@ export class SystemsService {
         l.state = 'down';
         l.downSince ??= t;
       }
-      if (l.fails >= 3 && !l.notified) {
+      if (l.fails >= 3 && !l.notified && !(await this.isOff(s.name).catch(() => false))) {
         l.notified = true;
         this.notify(`${s.name} fora do ar`, `${l.error ?? 'Sem resposta'} nas últimas 3 verificações.`, `sistema-${s.id}`);
       }

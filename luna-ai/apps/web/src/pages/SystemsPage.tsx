@@ -5,6 +5,8 @@ import type { SystemStatusDto } from '@luna/shared/types';
 import { api, errorMessage } from '../services/api';
 import { Page } from '../components/Layout';
 import { Banner, PageHeader } from '../components/ui';
+import { ServiceControl } from '../components/ServiceControl';
+import { useAuth } from '../stores/auth';
 
 interface ServerStatus {
   hostname: string;
@@ -366,6 +368,7 @@ export default function SystemsPage() {
     const t = setInterval(() => document.visibilityState === 'visible' && void load(), 30_000);
     return () => clearInterval(t);
   }, []);
+  const isAdmin = useAuth((s) => s.user?.role === 'admin');
   const up = list?.filter((s) => s.state === 'ok' || s.state === 'slow').length ?? 0;
   const cur = list?.find((s) => s.id === sel) ?? list?.[0] ?? null;
   return (
@@ -382,6 +385,7 @@ export default function SystemsPage() {
       {error && <Banner>{error}</Banner>}
       <ServerCard />
       <BackupCard />
+      {isAdmin && <ServiceControl />}
       {list && !list.length && (
         <div className="sy-card sy-empty-card">
           <p>Cadastre os sistemas que você quer acompanhar (endereço e, se rodar no servidor, o nome do serviço).</p>

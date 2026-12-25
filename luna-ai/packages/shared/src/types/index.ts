@@ -660,6 +660,27 @@ export interface SystemConfigDto {
   /** Serviço systemd no servidor (ex.: beemash), para processador e memória */
   unit: string | null;
 }
+/** Serviço do servidor que pode ser ligado e desligado (ajudante luna-controle) */
+export interface ServiceControlDto {
+  id: string;
+  name: string;
+  emoji: string;
+  /** forte: confirmação reforçada; fixo: só mostra */
+  level: 'normal' | 'forte' | 'fixo';
+  warning: string | null;
+  /** Nome no monitor de Sistemas, se for acompanhado */
+  system: string | null;
+  state: 'ligado' | 'desligado' | 'parcial' | 'ligando' | 'desligando';
+  running: number;
+  total: number;
+  error: string | null;
+  /** Última mudança feita pela Luna (at em ms) */
+  last: { on: boolean; by: string; at: number } | null;
+}
+export interface ServiceControlListDto {
+  available: boolean;
+  items: ServiceControlDto[];
+}
 export interface SystemServiceDto {
   active: boolean;
   /** running, exited, failed… */

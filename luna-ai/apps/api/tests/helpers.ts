@@ -45,7 +45,7 @@ export async function resetDb() {
   await db.user.deleteMany();
 }
 
-export async function makeApp(envOverrides: Record<string, string> = {}, opts: { login?: boolean; cameraInput?: import('../src/modules/cameras/direct.service').InputArgs; tuyaFetch?: typeof fetch; newsFetch?: typeof fetch; systemsFetch?: typeof fetch; systemctlShow?: import('../src/modules/systems/systems.service').ShowFn; litterRestoreMs?: number; geminiFetch?: typeof fetch } = { login: true }): Promise<TestCtx> {
+export async function makeApp(envOverrides: Record<string, string> = {}, opts: { login?: boolean; cameraInput?: import('../src/modules/cameras/direct.service').InputArgs; tuyaFetch?: typeof fetch; newsFetch?: typeof fetch; systemsFetch?: typeof fetch; systemctlShow?: import('../src/modules/systems/systems.service').ShowFn; controlSend?: import('../src/modules/control/control.service').ControlSend; litterRestoreMs?: number; geminiFetch?: typeof fetch } = { login: true }): Promise<TestCtx> {
   await resetDb();
   const ha = new FakeHomeAssistant();
   const llm = new FakeLlm();
@@ -72,6 +72,7 @@ export async function makeApp(envOverrides: Record<string, string> = {}, opts: {
     db: createDb(testDbUrl()),
     fetch: { ha: ha.fetch, ollama: llm.ollamaFetch, openai: llm.openaiFetch, gemini: opts.geminiFetch, weather: weather.fetch, tuya: opts.tuyaFetch, news: opts.newsFetch ?? (async () => new Response('', { status: 503 })), systems: opts.systemsFetch ?? (async () => new Response('', { status: 503 })) },
     systemctlShow: opts.systemctlShow ?? (async () => null),
+    controlSend: opts.controlSend ?? (async () => ({ ok: false })),
     litterRestoreMs: opts.litterRestoreMs,
     disableHaWs: true,
     cameraInput: opts.cameraInput,
