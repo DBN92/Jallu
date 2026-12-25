@@ -29,6 +29,7 @@ import { LuizaHomeCard } from './luiza/LuizaHomeCard';
 import { xmasKind } from './XmasArt';
 import { KeyArt } from './KeyArt';
 import { KeyName } from './KeyName';
+import { SystemBar } from './SystemBar';
 
 const SCENE_ICON: Record<TvSceneIcon, typeof Film> = { film: Film, moon: Moon, sun: Sun, off: PowerOff, bed: Bed, spark: Sparkles };
 const DIAL_KEY = 'luna.painel.dial';
@@ -320,13 +321,15 @@ export function PainelHome(p: ModernHomeProps) {
 
   // Vidro fosco nos botões: só com fundo animado ligado e sem “Reduzir animações”
   const glass = useSettings((s) => s.liveBg !== 'off' && s.liveBgGlass && !s.calmMotion);
+  const sysBar = useSettings((s) => s.sysBar);
   const chatOpen = p.hasChat || p.state !== 'idle';
   const listening = p.micActive || p.state === 'listening' || p.state === 'speaking';
   const angle = (value / 100) * ARC;
 
   return (
-    <div className={`pn-home${glass ? ' pn-glass' : ''}`}>
+    <div className={`pn-home${glass ? ' pn-glass' : ''}${sysBar ? ' has-bar' : ''}`}>
       <LiveBackground weatherCode={p.weather?.current.weatherCode} isDay={p.weather?.current.isDay} />
+      {sysBar && <SystemBar />}
       {/* Coluna 1: botão giratório, cenas, lava e seca, falar */}
       <section className={`pn-col pn-left${car?.car || luizaOn ? ' has-car' : ''}${car?.car && luizaOn ? ' has-two' : ''}`}>
         <p className="pn-label">{dialDev ? dialDev.name : 'Brilho'}</p>

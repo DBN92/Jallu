@@ -2,6 +2,7 @@
 
 | Data | Assunto | Status | Ficha |
 |---|---|---|---|
+| 2026-12-25 | Barra do sistema rolando no topo da tela inicial (Painel) | falta testar no aparelho | [ficha](pedidos/2026-12-25-barra-do-sistema.md) |
 | 2026-12-23 | Facelift da tela inicial do tablet (Painel) | prévia enviada | [ficha](pedidos/2026-12-23-facelift-painel.md) |
 | 2026-12-17 | Animação da voz da Luna mais moderna | falta testar no aparelho | [ficha](pedidos/2026-12-17-animacao-da-voz.md) |
 | 2026-12-17 | Conversa por voz melhor (entender, voz, demora, chamado) | teste do Gemini Live: falta testar no aparelho | [ficha](pedidos/2026-12-17-conversa-por-voz.md) |

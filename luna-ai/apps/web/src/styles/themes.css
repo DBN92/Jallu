@@ -1416,3 +1416,31 @@ html.calm-motion .gx-cur .pr,html.calm-motion .gx-trail{filter:none;box-shadow:n
 html.calm-motion .gx-pill .gx-wake{transition:none}
 .cr-obd-fuel { margin-top: 10px; }
 .cr-obd-l { font-size: 15px; font-weight: 400; color: #8a98ad; }
+/* Barra do sistema (components/SystemBar.tsx): saúde do servidor rolando no topo do Painel. Exceção pedida
+   à regra “nada em loop na tela inicial”: vem desligada e só mexe em transform (não redesenha as colunas). */
+.pn-home.has-bar { grid-template-rows: 46px minmax(0, 1fr); row-gap: 14px; padding-top: max(env(safe-area-inset-top), 14px); }
+.sb { grid-column: 1 / -1; position: relative; display: flex; align-items: stretch; height: 46px; min-width: 0; border: 1px solid var(--pn-line); border-radius: 14px; background: #0d1424; overflow: hidden; contain: layout paint; }
+.sb-pin { flex: none; display: flex; border-right: 1px solid var(--pn-line); background: #141a26; }
+.sb-view { flex: 1; min-width: 0; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent 0, #000 18px calc(100% - 18px), transparent); mask: linear-gradient(90deg, transparent 0, #000 18px calc(100% - 18px), transparent); }
+.sb-track { display: flex; width: max-content; min-width: 200%; height: 100%; animation: sb-roll 30s linear infinite; }
+.sb-group { flex: 1 0 auto; display: flex; justify-content: space-around; }
+.sb-it { display: flex; align-items: center; gap: 8px; padding: 0 20px; font-size: 13px; white-space: nowrap; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+.sb-it svg, .sb-msg svg, .sb-btn svg { width: 16px; height: 16px; flex: none; }
+.sb-it svg { color: #7dd3fc; }
+.sb-it b { font-weight: 600; color: #e0f2fe; }
+.sb-it em { font-style: normal; font-size: 12px; color: #94a3b8; }
+.sb-it.warn :is(svg, b, em) { color: #fcd34d; }
+.sb-it.late :is(svg, b, em), .sb-msg { color: #fca5a5; }
+.sb-btn { flex: none; width: 44px; display: grid; place-items: center; color: #a5f3fc; border-left: 1px solid var(--pn-line); }
+.sb-btn:focus-visible, .sb-view:focus-visible { outline: 2px solid #a5f3fc; outline-offset: -3px; }
+.sb-msg { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 16px; font-size: 13px; }
+.sb-msg span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb.off .sb-track, html.ambient-on .sb-track { animation-play-state: paused; }
+.sb.still .sb-view { overflow-x: auto; scrollbar-width: none; }
+.sb.still .sb-track { animation: none; min-width: 100%; }
+@keyframes sb-roll { to { transform: translateX(-50%); } }
+@media (max-width: 900px) and (orientation: portrait), (max-width: 760px) {
+  .pn-home.has-bar { grid-template-rows: none; }
+  .sb { order: -3; }
+}
+@media (max-width: 520px) { .sb-it { padding: 0 14px; } }

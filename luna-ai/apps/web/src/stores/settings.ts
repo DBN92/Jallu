@@ -71,6 +71,9 @@ interface SettingsState {
   liveBgStrength: LiveBgStrength;
   /** Vidro fosco nos botões quando há fundo animado */
   liveBgGlass: boolean;
+  /** Barra do sistema (saúde do servidor) no topo da tela inicial do Painel, neste aparelho */
+  sysBar: boolean;
+  sysBarPaused: boolean;
   load: () => Promise<void>;
   update: (patch: SettingsUpdate) => Promise<void>;
   setHome: (home: { name: string; latitude: number; longitude: number } | null) => Promise<void>;
@@ -93,6 +96,8 @@ interface SettingsState {
   setLiveBg: (v: LiveBgChoice) => void;
   setLiveBgStrength: (v: LiveBgStrength) => void;
   setLiveBgGlass: (v: boolean) => void;
+  setSysBar: (v: boolean) => void;
+  setSysBarPaused: (v: boolean) => void;
 }
 
 export const useSettings = create<SettingsState>((set) => ({
@@ -117,6 +122,8 @@ export const useSettings = create<SettingsState>((set) => ({
   liveBg: ((v) => (isLiveBgChoice(v) ? v : 'off'))(readLocal<unknown>('luna.liveBg', 'off')),
   liveBgStrength: readLocal<LiveBgStrength>('luna.liveBgStrength', 'suave') === 'forte' ? 'forte' : 'suave',
   liveBgGlass: readLocal<boolean>('luna.liveBgGlass', true),
+  sysBar: readLocal<boolean>('luna.sysBar', false) === true,
+  sysBarPaused: readLocal<boolean>('luna.sysBarPaused', false) === true,
   load: async () => set({ settings: await api<SettingsDto>('/api/settings') }),
   update: async (patch) => set({ settings: await api<SettingsDto>('/api/settings', { method: 'PATCH', body: patch }) }),
   setHome: async (home) =>
@@ -171,6 +178,14 @@ export const useSettings = create<SettingsState>((set) => ({
   setLiveBgGlass: (liveBgGlass) => {
     writeLocal('luna.liveBgGlass', liveBgGlass);
     set({ liveBgGlass });
+  },
+  setSysBar: (sysBar) => {
+    writeLocal('luna.sysBar', sysBar);
+    set({ sysBar });
+  },
+  setSysBarPaused: (sysBarPaused) => {
+    writeLocal('luna.sysBarPaused', sysBarPaused);
+    set({ sysBarPaused });
   },
   setGestureSensitivity: (gestureSensitivity) => {
     writeLocal('luna.gestureSensitivity', gestureSensitivity);
